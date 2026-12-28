@@ -41,6 +41,7 @@ import megamek.common.*;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeECM;
 import megamek.common.compute.ComputeSideTable;
@@ -810,6 +811,8 @@ public class ComputeToHit {
               isAradAttack,
               isECMAffected,
               isINarcGuided);
+
+        AirProxyRules.addAngleOfAttackModifier(toHit, ae, exchangeSwarmTarget ? swarmSecondaryTarget : target);
 
         // Add the combined EI terrain reduction as a single modifier (if any was accumulated)
         toHit.finalizeEiModifier();
@@ -1895,7 +1898,7 @@ public class ComputeToHit {
         // p.153). It is added here - after the ADA early return above (ADA falls through to the normal to-hit
         // path, which already applies this modifier) and before the flak branch returns - so that each direct
         // artillery path includes it exactly once.
-        toHit.append(Compute.getAttackerMovementModifier(game, ae.getId()));
+        toHit.append(Compute.getAttackerMovementModifier(game, ae, target));
 
         // If an airborne unit occupies the target hex, standard artillery ammo makes a
         // flak attack against it

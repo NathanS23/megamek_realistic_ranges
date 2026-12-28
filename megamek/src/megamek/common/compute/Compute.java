@@ -2223,6 +2223,10 @@ public class Compute {
         }
         int distance = smallestDistance(attackPos, targetPos);
 
+        if (AirProxyRules.usesProxyDistance(attacker, target)) {
+            return AirProxyRules.effectiveDistance(distance, attacker, target);
+        }
+
         if (isGroundToAir(attacker, target) && (target instanceof Entity)) {
             // distance is determined by closest point on flight path
             distance = attacker.getPosition().distance(getClosestFlightPath(attacker.getId(),
@@ -2984,6 +2988,15 @@ public class Compute {
     }
 
     /**
+     * Modifier to attacks on the given target due to attacker movement. The target only matters for AirProxy units.
+     */
+    public static ToHitData getAttackerMovementModifier(Game game, Entity attacker, @Nullable Targetable target) {
+        return AirProxyRules.isAirToGround(attacker, target)
+              ? AirProxyRules.attackerMovementModifier()
+              : getAttackerMovementModifier(game, attacker.getId());
+    }
+
+    /**
      * Modifier to attacks due to attacker movement
      */
     public static ToHitData getAttackerMovementModifier(Game game, int entityId,
@@ -3215,7 +3228,7 @@ public class Compute {
             return new ToHitData(TargetRoll.AUTOMATIC_FAIL, "Entity Does Not Exist");
         }
 
-        if (entity.isAero()) {
+        if (entity.isAero() || AirProxyRules.isAirProxy(entity)) {
             return new ToHitData();
         }
 
@@ -4638,6 +4651,9 @@ public class Compute {
      */
     public static boolean inVisualRange(Game game, LosEffects los, Entity attackingEntity,
           Targetable target) {
+        if (AirProxyRules.isBlind(attackingEntity)) {
+            return false;
+        }
         // Use firing solution if Advanced Sensors is on
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_AERO_RULES_STRATOPS_ADVANCED_SENSORS)
               && target.getTargetType() == Targetable.TYPE_ENTITY
@@ -5270,6 +5286,9 @@ public class Compute {
      * @return visual range in hexes along a specific line of sight
      */
     public static int getVisualRange(Game game, Entity ae, LosEffects los, boolean targetIlluminated) {
+        if (AirProxyRules.isBlind(ae)) {
+            return 0;
+        }
         int visualRange = game.getPlanetaryConditions().getVisualRange(ae, targetIlluminated);
         visualRange -= los.getLightSmoke();
         visualRange -= 2 * los.getHeavySmoke();
@@ -5281,6 +5300,9 @@ public class Compute {
      * @return visual range in hexes given current planetary conditions and no los obstruction
      */
     public static int getMaxVisualRange(Entity entity, boolean targetIlluminated) {
+        if (AirProxyRules.isBlind(entity)) {
+            return 0;
+        }
         Game game = entity.getGame();
         if (game == null) {
             return DEFAULT_MAX_VISUAL_RANGE;
@@ -5323,7 +5345,7 @@ public class Compute {
     public static boolean inSensorRange(Game game, LosEffects los, Entity ae,
           Targetable target, List<ECMInfo> allECMInfo) {
         // This is not applicable to objects on the same team.
-        if (!target.isEnemyOf(ae)) {
+        if (!target.isEnemyOf(ae) || AirProxyRules.isBlind(ae)) {
             return false;
         }
 
@@ -5513,6 +5535,9 @@ public class Compute {
      */
     public static int getSensorRangeByBracket(Game game, Entity ae, @Nullable Targetable target,
           @Nullable LosEffects los) {
+        if (AirProxyRules.isBlind(ae)) {
+            return 0;
+        }
         if (los == null) {
             los = LosEffects.calculateLOS(game, ae, target);
         }
@@ -5607,6 +5632,9 @@ public class Compute {
     public static SensorRangeHelper getSensorRanges(Game game, Entity e) {
         if (e.getActiveSensor() == null) {
             return null;
+        }
+        if (AirProxyRules.isBlind(e)) {
+            return new SensorRangeHelper(0, 0, 0, 0);
         }
 
         int check = e.getSensorCheck();

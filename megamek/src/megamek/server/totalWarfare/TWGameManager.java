@@ -63,6 +63,7 @@ import megamek.common.board.Coords;
 import megamek.common.board.HexEditSpec;
 import megamek.common.board.postprocess.TWBoardTransformer;
 import megamek.common.comparators.WeaponComparatorBV;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.ComputeECM;
@@ -385,6 +386,7 @@ public class TWGameManager extends AbstractGameManager {
         commands.add(new ChangeOwnershipCommand(server, this));
         commands.add(new SkillModifierCommand(server, this));
         commands.add(new TargetModifierCommand(server, this));
+        commands.add(new AirProxyCommand(server, this));
         commands.add(new DisasterCommand(server, this));
         commands.add(new FirestarterCommand(server, this));
         commands.add(new ChangeTerrainCommand(server, this));
@@ -18746,7 +18748,7 @@ public class TWGameManager extends AbstractGameManager {
                                         break;
                                     }
                                 }
-                            } else if (e.isAirborneVTOLorWIGE()) {
+                            } else if (e.isAirborneVTOLorWIGE() && !AirProxyRules.isAirProxy(e)) {
                                 int loss = target.getValue() - diceRoll.getIntValue();
                                 r = new Report(9366);
                                 r.subject = e.getId();
@@ -20451,7 +20453,7 @@ public class TWGameManager extends AbstractGameManager {
                 // Check only applies if it's in the air.
                 // FIXME: is this actually correct? What about
                 // buildings/bridges?
-                if (vt.getElevation() > 0) {
+                if ((vt.getElevation() > 0) && !vt.isAirProxy()) {
                     game.addPSR(new PilotingRollData(vt.getId(), 6, "hit by nuclear blast"));
                 }
             } else if (o instanceof Tank) {
@@ -22182,6 +22184,11 @@ public class TWGameManager extends AbstractGameManager {
      */
     private Vector<Report> applyTankCritical(Tank tank, int loc, CriticalSlot cs, int damageCaused) {
         Vector<Report> reports = new Vector<>();
+        if (AirProxyRules.isAirProxy(tank) && ((cs.getIndex() == VTOL.CRIT_ROTOR_DAMAGE)
+              || (cs.getIndex() == VTOL.CRIT_ROTOR_DESTROYED)
+              || (cs.getIndex() == VTOL.CRIT_FLIGHT_STABILIZER))) {
+            return reports;
+        }
         Report r;
         HitData hit;
         switch (cs.getIndex()) {
@@ -22534,7 +22541,7 @@ public class TWGameManager extends AbstractGameManager {
                 tank.setDriverHit(true);
                 PilotingRollData psr = tank.getBasePilotingRoll();
                 psr.addModifier(0, "pilot injury");
-                if (!doSkillCheckInPlace(tank, psr, reports)) {
+                if (!AirProxyRules.isAirProxy(tank) && !doSkillCheckInPlace(tank, psr, reports)) {
                     r = new Report(6675);
                     r.subject = tank.getId();
                     r.addDesc(tank);
@@ -25873,6 +25880,20 @@ public class TWGameManager extends AbstractGameManager {
     }
 
     /**
+     * Sends a changed AirProxy to the players. In a double-blind game this also sends the units that it reveals or no
+     * longer reveals, so that moving it or switching it on or off has its effect at once.
+     *
+     * @param airProxy the unit that was moved or edited
+     */
+    public void airProxyUpdate(Entity airProxy) {
+        entityUpdate(airProxy.getId());
+        if (doBlind()) {
+            updateVisibilityIndicator(null);
+            entityAllUpdate();
+        }
+    }
+
+    /**
      * Send the complete list of entities to the players. If double_blind is in effect, enforce it by filtering the
      * entities
      */
@@ -26697,7 +26718,11 @@ public class TWGameManager extends AbstractGameManager {
 
         LOGGER.debug("Applying damage edits for {} from {}", entity.getDisplayName(), sender.getName());
         new DamageEditApplier(entity, spec).applyToEntity();
-        entityUpdate(entity.getId());
+        if (AirProxyRules.isAirProxy(entity)) {
+            airProxyUpdate(entity);
+        } else {
+            entityUpdate(entity.getId());
+        }
         destroyEntityIfFatallyDamaged(entity);
         settleTurnsAfterGamemasterAct(entity);
         // Editing a unit's damage in play is a gamemaster act, but it arrives as its own packet rather than a
@@ -31557,6 +31582,9 @@ public class TWGameManager extends AbstractGameManager {
      */
     Vector<Report> vehicleMotiveDamage(Tank te, int modifier, boolean noRoll, int damageType, boolean jumpDamage) {
         Vector<Report> vDesc = new Vector<>();
+        if (AirProxyRules.isAirProxy(te)) {
+            return vDesc;
+        }
         Report r;
         switch (te.getMovementMode()) {
             case HOVER:

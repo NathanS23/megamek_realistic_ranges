@@ -45,6 +45,7 @@ import megamek.common.Report;
 import megamek.common.ToHitData;
 import megamek.common.actions.ChargeAttackAction;
 import megamek.common.board.Coords;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.HitDamageType;
 import megamek.common.game.Game;
@@ -386,6 +387,10 @@ class AirborneVehicleCrashHandler extends AbstractTWRuleHandler {
      */
     Vector<Report> forceLandVTOLorWiGE(Tank tank) {
         Vector<Report> reports = new Vector<>();
+        if (AirProxyRules.isAirProxy(tank)) {
+            // Its aircraft flies on another map, so nothing on this one brings it down
+            return reports;
+        }
         PilotingRollData pilotingRoll = tank.getBasePilotingRoll();
         Hex hex = getGame().getBoard().getHex(tank.getPosition());
 
@@ -550,6 +555,9 @@ class AirborneVehicleCrashHandler extends AbstractTWRuleHandler {
 
     Vector<Report> crashVTOLorWiGE(Tank tank, boolean rerollRotorHits, boolean sideSlipCrash, int hexesMoved,
           Coords crashPos, int crashElevation, int impactSide) {
+        if (AirProxyRules.isAirProxy(tank)) {
+            return new Vector<>();
+        }
         if (sideSlipCrash) {
             return resolveCrash(tank, rerollRotorHits, true, hexesMoved, crashPos, crashElevation, impactSide);
         }

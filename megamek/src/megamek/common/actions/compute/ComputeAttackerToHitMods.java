@@ -102,7 +102,7 @@ public class ComputeAttackerToHitMods {
         // Modifiers related to an action the attacker is taking
 
         // attacker movement
-        toHit.append(Compute.getAttackerMovementModifier(game, attacker.getId()));
+        toHit.append(Compute.getAttackerMovementModifier(game, attacker, target));
 
         // attacker prone
         toHit.append(Compute.getProneMods(game, attacker, weaponId));

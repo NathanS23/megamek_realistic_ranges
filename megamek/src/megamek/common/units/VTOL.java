@@ -86,6 +86,8 @@ public class VTOL extends Tank implements IBomber {
     private final static String[] LOCATION_ABBREVIATIONS = { "BD", "FR", "RS", "LS", "RR", "RO", "TU" };
     private static final String[] LOCATION_NAMES = { "Body", "Front", "Right", "Left", "Rear", "Rotor", "Turret" };
 
+    private static final String AIR_PROXY_PREFIX = "AirProxy";
+
     // critical hits
     public static final int CRIT_COPILOT = 15;
     public static final int CRIT_PILOT = 16;
@@ -102,6 +104,15 @@ public class VTOL extends Tank implements IBomber {
     @Override
     public int getUnitType() {
         return UnitType.VTOL;
+    }
+
+    /**
+     * @return {@code true} if this unit stands in for an aircraft on a separate low altitude map
+     *
+     * @see megamek.common.compute.AirProxyRules
+     */
+    public boolean isAirProxy() {
+        return (getModel() != null) && getModel().startsWith(AIR_PROXY_PREFIX);
     }
 
     @Override
@@ -208,6 +219,9 @@ public class VTOL extends Tank implements IBomber {
     @Override
     public HitData rollHitLocation(int table, int side, int aimedLocation, AimingMode aimingMode,
           int cover) {
+        if (isAirProxy()) {
+            return new HitData(rollAirProxyHitLocation(side));
+        }
         int nArmorLoc = LOC_FRONT;
         boolean bSide = false;
         if (side == ToHitData.SIDE_LEFT) {
@@ -275,6 +289,23 @@ public class VTOL extends Tank implements IBomber {
             rv.setEffect(rv.getEffect() | HitData.EFFECT_CRITICAL);
         }
         return rv;
+    }
+
+    /** Uses the hit location table of fighters, with the nose as front, the wings as sides and the aft as rear. */
+    private static int rollAirProxyHitLocation(int side) {
+        int roll = Compute.d6(2);
+        return switch (side) {
+            case ToHitData.SIDE_LEFT, ToHitData.SIDE_RIGHT -> switch (roll) {
+                case 2, 4 -> LOC_FRONT;
+                case 9, 10, 11, 12 -> LOC_REAR;
+                default -> (side == ToHitData.SIDE_LEFT) ? LOC_LEFT : LOC_RIGHT;
+            };
+            default -> switch (roll) {
+                case 5 -> LOC_RIGHT;
+                case 8 -> LOC_LEFT;
+                default -> (side == ToHitData.SIDE_REAR) ? LOC_REAR : LOC_FRONT;
+            };
+        };
     }
 
     @Override
