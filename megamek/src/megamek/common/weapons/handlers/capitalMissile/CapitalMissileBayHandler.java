@@ -308,7 +308,7 @@ public class CapitalMissileBayHandler extends AmmoBayWeaponHandler {
         double counterAV = calcCounterAV();
         int armor = 0;
         int weaponArmor;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
 
         for (WeaponMounted bayW : weapon.getBayWeapons()) {
             // check the currently loaded ammo

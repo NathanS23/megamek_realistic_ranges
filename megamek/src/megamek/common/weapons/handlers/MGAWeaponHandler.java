@@ -198,6 +198,7 @@ public class MGAWeaponHandler extends MGHandler {
         }
 
         hit.setGeneralDamageType(generalDamageType);
+        hit.setSpillsOverToInfantry(spillsOverToInfantry());
         if (!bSalvo) {
             // Each hit in the salvo gets its own hit location.
             Report r = new Report(3405);

@@ -55,6 +55,7 @@ import megamek.common.actions.ArtilleryAttackAction;
 import megamek.common.actions.EntityAction;
 import megamek.common.board.BoardLocation;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.equipment.AmmoMounted;
 import megamek.common.equipment.AmmoType;
@@ -630,7 +631,8 @@ public class ArtilleryTargetingControl {
         int range = 0;
         for (WeaponMounted weapon : unit.getWeaponList()) {
             if (weapon.getType().hasFlag(WeaponType.F_TAG) && !weapon.isDestroyed()) {
-                range = Math.max(range, weapon.getType().getLongRange());
+                range = Math.max(range,
+                      weapon.getType().getLongRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
             }
         }
         return range;

@@ -60,6 +60,7 @@ import megamek.common.actions.compute.ComputeEnvironmentalToHitMods;
 import megamek.common.annotations.StaticWrapper;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.enums.GamePhase;
@@ -799,13 +800,14 @@ public class FireControl {
 
     /**
      * Returns the value of
-     * {@link Compute#getInfantryRangeMods(int, InfantryWeapon, InfantryWeapon, InfantryWeapon, boolean)}.
+     * {@link Compute#getInfantryRangeMods(int, InfantryWeapon, InfantryWeapon, InfantryWeapon, boolean, boolean)}.
      *
      * @param distance   The distance to the target.
      * @param weapon     The {@link InfantryWeapon} being fired.
      * @param secondary  The platoon's secondary {@link InfantryWeapon}, or null.
      * @param disposable The platoon's Disposable Weapon (TO:AuE p.116, Corrected Sixth Printing), or null.
      * @param underwater Whether the attack is made underwater.
+     * @param flatRangeModifiers Whether the flattened range modifiers house rule is on.
      *
      * @return The to hit modifiers as a {@link ToHitData} object.
      */
@@ -814,8 +816,16 @@ public class FireControl {
           final InfantryWeapon weapon,
           final InfantryWeapon secondary,
           final InfantryWeapon disposable,
-          final boolean underwater) {
-        return Compute.getInfantryRangeMods(distance, weapon, secondary, disposable, underwater);
+          final boolean underwater,
+          final boolean flatRangeModifiers) {
+        return Compute.getInfantryRangeMods(distance, weapon, secondary, disposable, underwater, flatRangeModifiers);
+    }
+
+    /** Returns the range modifier the shooter would get, which the flattened range modifiers house rule reduces. */
+    private static TargetRollModifier rangeModifier(Entity shooter, TargetRollModifier standardModifier) {
+        int value = CombinedArmsRules.rangeModifier(shooter, standardModifier.value());
+        return (value == standardModifier.value()) ? standardModifier
+              : new TargetRollModifier(value, standardModifier.getDesc());
     }
 
     /**
@@ -1078,19 +1088,21 @@ public class FireControl {
             if (RangeType.RANGE_SHORT == range) {
                 toHit.addModifier(TH_SHORT_RANGE);
             } else if (RangeType.RANGE_MEDIUM == range) {
-                toHit.addModifier(TH_MEDIUM_RANGE);
+                toHit.addModifier(rangeModifier(shooter, TH_MEDIUM_RANGE));
             } else if (RangeType.RANGE_LONG == range) {
-                toHit.addModifier(TH_LONG_RANGE);
+                toHit.addModifier(rangeModifier(shooter, TH_LONG_RANGE));
             } else if (RangeType.RANGE_EXTREME == range) {
-                toHit.addModifier(TH_EXTREME_RANGE);
+                toHit.addModifier(rangeModifier(shooter, TH_EXTREME_RANGE));
             } else if (RangeType.RANGE_MINIMUM == range) {
                 toHit.addModifier((weaponType.getMinimumRange() - distance) + 1, TH_MINIMUM_RANGE);
             }
         } else {
-            toHit.append(getInfantryRangeMods(distance, (InfantryWeapon) weapon.getType(),
+            toHit.append(getInfantryRangeMods(CombinedArmsRules.toBaseRange(weapon, distance),
+                  (InfantryWeapon) weapon.getType(),
                   shooter instanceof ConvInfantry infantry ? infantry.getSecondaryWeapon() : null,
                   shooter instanceof ConvInfantry infantry ? infantry.getDisposableWeapon() : null,
-                  UnderwaterFire.isWeaponUnderwater(shooter, shooterState, shooterHex, weapon)));
+                  UnderwaterFire.isWeaponUnderwater(shooter, shooterState, shooterHex, weapon),
+                  CombinedArmsRules.usesFlatRangeModifiers(shooter)));
         }
 
         // let us not forget about heat

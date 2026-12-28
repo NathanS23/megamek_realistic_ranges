@@ -52,6 +52,7 @@ import megamek.common.bays.BattleArmorBay;
 import megamek.common.bays.Bay;
 import megamek.common.bays.InfantryBay;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.cost.CombatVehicleCostCalculator;
 import megamek.common.enums.AimingMode;
@@ -1587,10 +1588,16 @@ public class Tank extends Entity implements Fortifiable, RubbleClearer {
         return getSprintMP(MPCalculationSetting.STANDARD);
     }
 
+    /** Vehicles can use overdrive with advanced vehicle maneuvers. VTOLs can also sprint with the house rule. */
+    private boolean canUseOverdrive() {
+        return (game != null) && (gameOptions()
+              .booleanOption(OptionsConstants.ADVANCED_GROUND_MOVEMENT_VEHICLE_ADVANCED_MANEUVERS)
+              || CombinedArmsRules.canVTOLSprint(this));
+    }
+
     @Override
     public int getSprintMP(MPCalculationSetting mpCalculationSetting) {
-        if ((game != null) && gameOptions()
-              .booleanOption(OptionsConstants.ADVANCED_GROUND_MOVEMENT_VEHICLE_ADVANCED_MANEUVERS)) {
+        if (canUseOverdrive()) {
             if (!mpCalculationSetting.ignoreMASC() && hasArmedMASC()) {
                 return (int) Math.ceil(getWalkMP(mpCalculationSetting) * 2.5);
             } else {
@@ -1603,7 +1610,7 @@ public class Tank extends Entity implements Fortifiable, RubbleClearer {
 
     @Override
     public int getRunningGravityLimit() {
-        if (gameOptions().booleanOption(OptionsConstants.ADVANCED_GROUND_MOVEMENT_VEHICLE_ADVANCED_MANEUVERS)) {
+        if (canUseOverdrive()) {
             return getSprintMP(MPCalculationSetting.NO_GRAVITY);
         } else {
             return getRunMP(MPCalculationSetting.NO_GRAVITY);

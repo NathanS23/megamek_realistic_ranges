@@ -90,7 +90,7 @@ public class PulseLaserWeaponHandler extends EnergyWeaponHandler {
 
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ENERGY_WEAPONS)
               && weapon.hasModes()) {
-            toReturn = Compute.dialDownDamage(weapon, weaponType, nRange);
+            toReturn = Compute.dialDownDamage(weapon, weaponType, getBaseRangeToTarget());
         }
 
         // during a swarm, all damage gets applied as one block to one location
@@ -104,7 +104,7 @@ public class PulseLaserWeaponHandler extends EnergyWeaponHandler {
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ALTERNATIVE_DAMAGE)) {
             if (nRange <= 1) {
                 toReturn++;
-            } else if (nRange > weaponType.getMediumRange() && nRange <= weaponType.getLongRange()) {
+            } else if (getBaseRangeToTarget() > weaponType.getMediumRange() && getBaseRangeToTarget() <= weaponType.getLongRange()) {
                 toReturn--;
             }
         }

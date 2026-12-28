@@ -69,7 +69,7 @@ public class GRHandler extends AmmoWeaponHandler {
      */
     @Override
     protected int calcDamagePerHit() {
-        double toReturn = weaponType.getDamage(nRange);
+        double toReturn = weaponType.getDamage(getBaseRangeToTarget());
 
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)
               && nRange > weaponType.getRanges(weapon)[RangeType.RANGE_LONG]) {

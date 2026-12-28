@@ -52,6 +52,7 @@ import megamek.common.analysis.DamageProfile;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.equipment.MiscMounted;
 import megamek.common.equipment.MiscType;
@@ -1569,7 +1570,8 @@ public class BasicPathRanker extends PathRanker {
         int range = 0;
         for (WeaponMounted weapon : unit.getWeaponList()) {
             if (weapon.getType().hasFlag(WeaponType.F_TAG) && !weapon.isDestroyed()) {
-                range = Math.max(range, weapon.getType().getLongRange());
+                range = Math.max(range,
+                      weapon.getType().getLongRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
             }
         }
         return range;
@@ -1585,7 +1587,8 @@ public class BasicPathRanker extends PathRanker {
         int shortRange = 0;
         for (WeaponMounted weapon : unit.getWeaponList()) {
             if (weapon.getType().hasFlag(WeaponType.F_TAG) && !weapon.isDestroyed()) {
-                shortRange = Math.max(shortRange, weapon.getType().getShortRange());
+                shortRange = Math.max(shortRange,
+                      weapon.getType().getShortRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
             }
         }
         return shortRange;

@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponType;
@@ -127,9 +128,10 @@ final class EmplacementFirepower {
                 int damage = (weaponType.getDamage() > 0) ? weaponType.getDamage()
                       : Math.max(1, weaponType.getRackSize());
                 boolean isIndirect = weaponType.hasIndirectFire() && !weaponType.hasFlag(WeaponType.F_ARTILLERY);
+                int rangeMultiplier = CombinedArmsRules.weaponRangeMultiplier(mounted);
                 weapons.add(new WeaponReach(damage, Math.max(0, weaponType.getMinimumRange()),
-                      weaponType.getShortRange(), weaponType.getMediumRange(), weaponType.getLongRange(),
-                      isIndirect));
+                      weaponType.getShortRange() * rangeMultiplier, weaponType.getMediumRange() * rangeMultiplier,
+                      weaponType.getLongRange() * rangeMultiplier, isIndirect));
             }
         }
         return weapons;

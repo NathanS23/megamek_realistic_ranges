@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import megamek.common.Messages;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.equipment.Mounted;
 import megamek.common.options.OptionsConstants;
 import megamek.common.units.ConvInfantry;
@@ -47,6 +48,8 @@ import megamek.common.units.Entity;
 import megamek.common.weapons.infantry.InfantryWeapon;
 
 public class InfantryBVCalculator extends BVCalculator {
+
+    private boolean isAntiMekSection = false;
 
     ConvInfantry infantry = (ConvInfantry) entity;
 
@@ -113,6 +116,11 @@ public class InfantryBVCalculator extends BVCalculator {
     }
 
     @Override
+    protected boolean countsAsRangedAttack() {
+        return !isAntiMekSection;
+    }
+
+    @Override
     protected void processWeapons() {
         bvReport.addLine("Weapons:", "", "");
         final InfantryWeapon primaryWeapon = infantry.getPrimaryWeapon();
@@ -139,6 +147,7 @@ public class InfantryBVCalculator extends BVCalculator {
         if (infantry.canMakeAntiMekAttacks()) {
             bvReport.addLine("Anti-Mek:", "", "");
             double preAntiMekBV = offensiveValue;
+            isAntiMekSection = true;
             if (primaryWeapon != null && !primaryWeapon.hasFlag(InfantryWeapon.F_INF_ARCHAIC)) {
                 Mounted<?> primaryWeaponMounted = Mounted.createMounted(infantry, primaryWeapon);
                 processWeapon(primaryWeaponMounted, true, true, primaryShooterCount);
@@ -147,6 +156,8 @@ public class InfantryBVCalculator extends BVCalculator {
                 Mounted<?> secondaryWeaponMounted = Mounted.createMounted(infantry, secondaryWeapon);
                 processWeapon(secondaryWeaponMounted, true, true, secondaryShooterCount);
             }
+
+            isAntiMekSection = false;
 
             // Apply 1.2x multiplier to Anti-Mek BR if unit has Grappler or Climbing Claws (IO p.84)
             double antiMekMultiplier = infantry.getAntiMekBvMultiplier();
@@ -305,10 +316,12 @@ public class InfantryBVCalculator extends BVCalculator {
             return;
         }
         double weaponBV = infantry.getDisposableWeapon().getBV(infantry);
-        double disposableBV = weaponBV * originalTroopers * 0.2;
+        double rangeFactor = CombinedArmsRules.weaponBattleValueMultiplier(infantry, infantry.getDisposableWeapon());
+        double disposableBV = weaponBV * originalTroopers * 0.2 * rangeFactor;
         offensiveValue += disposableBV;
         bvReport.addLine("Disposable Weapons:",
-              formatForReport(weaponBV) + " x " + originalTroopers + " x 0.2",
+              formatForReport(weaponBV) + " x " + originalTroopers + " x 0.2"
+                    + ((rangeFactor == 1) ? "" : " x " + formatForReport(rangeFactor) + " (Range Rules)"),
               "= +" + formatForReport(disposableBV));
     }
 

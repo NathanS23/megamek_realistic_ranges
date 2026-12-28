@@ -81,7 +81,7 @@ public class ThunderBoltWeaponHandler extends MissileWeaponHandler {
         double toReturn = ammoType.getDamagePerShot();
         int minRange;
         if (attackingEntity.isAirborne()) {
-            minRange = weaponType.getATRanges()[RangeType.RANGE_MINIMUM];
+            minRange = weaponType.getATRanges(weapon)[RangeType.RANGE_MINIMUM];
         } else {
             minRange = weaponType.getMinimumRange();
         }
@@ -110,7 +110,7 @@ public class ThunderBoltWeaponHandler extends MissileWeaponHandler {
         int av = 0;
         double counterAV = calcCounterAV();
         int armor = weaponType.getMissileArmor();
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
         if (range == WeaponType.RANGE_SHORT) {
             av = weaponType.getRoundShortAV();
         } else if (range == WeaponType.RANGE_MED) {

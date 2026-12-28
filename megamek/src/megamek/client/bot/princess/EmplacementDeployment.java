@@ -50,6 +50,7 @@ import megamek.common.LosEffects;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
 import megamek.common.board.CubeCoords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponType;
 import megamek.common.game.Game;
@@ -458,7 +459,8 @@ public final class EmplacementDeployment {
         int longest = 0;
         for (Mounted<?> weapon : emplacement.getWeaponList()) {
             if (weapon.getType() instanceof WeaponType weaponType) {
-                longest = Math.max(longest, weaponType.getLongRange());
+                longest = Math.max(longest,
+                      weaponType.getLongRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
             }
         }
         if (longest == 0) {

@@ -97,6 +97,15 @@ public class HitData {
 
     private boolean ignoreInfantryDoubleDamage = false;
 
+    /** Whether damage left over after destroying conventional infantry goes on to other infantry (house rule). */
+    private boolean spillsOverToInfantry = false;
+
+    /**
+     * The exact damage of a hit that spilled over from other infantry, before the modifiers of the unit it hits now. 0
+     * for any other hit. Dividing out the modifiers of the first unit can leave a fraction.
+     */
+    private double spilledDamage = 0;
+
     // Track Edge usage on this hit
     private boolean usedEdge = false;
 
@@ -333,6 +342,22 @@ public class HitData {
 
     public void setIgnoreInfantryDoubleDamage(boolean ignoreInfantryDoubleDamage) {
         this.ignoreInfantryDoubleDamage = ignoreInfantryDoubleDamage;
+    }
+
+    public boolean isSpillsOverToInfantry() {
+        return spillsOverToInfantry;
+    }
+
+    public void setSpillsOverToInfantry(boolean spillsOverToInfantry) {
+        this.spillsOverToInfantry = spillsOverToInfantry;
+    }
+
+    public double getSpilledDamage() {
+        return spilledDamage;
+    }
+
+    public void setSpilledDamage(double spilledDamage) {
+        this.spilledDamage = spilledDamage;
     }
 
     public int getAttackerId() {

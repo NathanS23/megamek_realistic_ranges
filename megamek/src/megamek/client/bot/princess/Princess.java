@@ -77,6 +77,7 @@ import megamek.common.board.Coords;
 import megamek.common.board.DeploymentElevationType;
 import megamek.common.board.ElevationOption;
 import megamek.common.compute.AimedShotLocations;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.containers.PlayerIDAndList;
 import megamek.common.enums.AimingMode;
@@ -4697,7 +4698,8 @@ public class Princess extends BotClient {
 
             for (WeaponMounted weapon : supporter.getTotalWeaponList()) {
                 // Ignore weapons outside of viable long range; does not apply to bombs.
-                if (supporterPosition.distance(location) > weapon.getType().getLongRange() + supporter.getRunMP()
+                int longRange = weapon.getType().getLongRange() * CombinedArmsRules.weaponRangeMultiplier(weapon);
+                if (supporterPosition.distance(location) > longRange + supporter.getRunMP()
                       && !weapon.isGroundBomb()) {
                     continue;
                 }

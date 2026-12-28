@@ -224,7 +224,7 @@ public class LRMSwarmHandler extends LRMHandler {
                     // absorbed damage shouldn't reduce incoming damage,
                     // since the incoming damage was reduced in
                     // Compute.directBlowInfantryDamage
-                    nDamage = -weaponType.getDamage(nRange)
+                    nDamage = -weaponType.getDamage(getBaseRangeToTarget())
                           * Math.min(nCluster, hits);
                 }
                 bldgAbsorbs = (int) Math.round(nDamage

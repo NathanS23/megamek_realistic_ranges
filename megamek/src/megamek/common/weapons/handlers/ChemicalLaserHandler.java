@@ -91,7 +91,7 @@ public class ChemicalLaserHandler extends AmmoWeaponHandler {
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ALTERNATIVE_DAMAGE)) {
             if (nRange <= 1) {
                 toReturn++;
-            } else if (nRange > weaponType.getMediumRange() && nRange <= weaponType.getLongRange()) {
+            } else if (getBaseRangeToTarget() > weaponType.getMediumRange() && getBaseRangeToTarget() <= weaponType.getLongRange()) {
                 toReturn--;
             }
         }

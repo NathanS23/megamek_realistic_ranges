@@ -47,6 +47,7 @@ import megamek.common.Messages;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.BuildingType;
 import megamek.common.game.Game;
@@ -837,9 +838,13 @@ public class PlanetaryConditions implements Serializable {
     }
 
     /**
-     * visual range based on conditions TO:AR 6th ed. p. 189
+     * visual range based on conditions TO:AR 6th ed. p. 189, including any house rule that doubles it
      */
     public int getVisualRange(Entity en, boolean targetIlluminated) {
+        return CombinedArmsRules.sensorRange(en, getBaseVisualRange(en, targetIlluminated));
+    }
+
+    private int getBaseVisualRange(Entity en, boolean targetIlluminated) {
         boolean Spotlight = en.isUsingSearchlight();
         boolean isMekOrVee = (en instanceof Mek && !en.isAero()) || (en instanceof Tank);
         boolean isLargeCraft = (en instanceof Dropship) || (en instanceof Jumpship);

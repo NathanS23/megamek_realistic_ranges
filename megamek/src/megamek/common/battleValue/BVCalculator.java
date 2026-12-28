@@ -46,6 +46,7 @@ import megamek.client.ui.clientGUI.calculationReport.DummyCalculationReport;
 import megamek.common.MPCalculationSetting;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.battlefieldSupport.BattlefieldSupportAsset;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.equipment.*;
 import megamek.common.equipment.AmmoType.AmmoTypeEnum;
@@ -788,6 +789,14 @@ public abstract class BVCalculator {
     }
 
     /**
+     * @return True when the weapon is currently counted for its ranged attacks. Overridden for units that also count
+     *       their weapons for anti-Mek attacks.
+     */
+    protected boolean countsAsRangedAttack() {
+        return true;
+    }
+
+    /**
      * Determines the BV for one or more weapons of a single type which may include a WeaponType, MiscType or AmmoType.
      * When showInReport is false, nothing is written to the report. Otherwise, a line with the weapon's name and (if it
      * has a WeaponType) location as well as the calculation and modifiers is shown.
@@ -880,6 +889,19 @@ public abstract class BVCalculator {
             } else if ((fireControlModifier() != 1) && !weaponType.hasFlag(WeaponType.F_INFANTRY)) {
                 weaponBV *= fireControlModifier();
                 calculation += " x " + fireControlModifier() + " (Fire Control)";
+            }
+
+            if (countsAsRangedAttack()) {
+                double flatRangeFactor = CombinedArmsRules.flatRangeModifierBattleValueMultiplier(entity, weaponType);
+                if (flatRangeFactor != 1) {
+                    weaponBV *= flatRangeFactor;
+                    calculation += " x " + formatForReport(flatRangeFactor) + " (Flat Range)";
+                }
+                double doubleRangeFactor = CombinedArmsRules.doubleRangeBattleValueMultiplier(entity, weaponType);
+                if (doubleRangeFactor != 1) {
+                    weaponBV *= doubleRangeFactor;
+                    calculation += " x " + formatForReport(doubleRangeFactor) + " (2x Range)";
+                }
             }
         }
 

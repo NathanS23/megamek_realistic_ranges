@@ -34,6 +34,7 @@ package megamek.client.bot.princess;
 
 import megamek.common.board.Board;
 import megamek.common.compute.ArtilleryRange;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.equipment.AmmoMounted;
 import megamek.common.equipment.AmmoType;
 import megamek.common.equipment.WeaponMounted;
@@ -160,6 +161,7 @@ public final class ArtilleryReach {
             } else {
                 WeaponType weaponType = weapon.getType();
                 range = useExtremeRange ? weaponType.getExtremeRange() : weaponType.getLongRange();
+                range *= CombinedArmsRules.weaponRangeMultiplier(weapon);
             }
             maxRange = Math.max(maxRange, range);
         }

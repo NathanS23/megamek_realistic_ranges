@@ -3552,7 +3552,7 @@ class MovePathHandler extends AbstractTWRuleHandler {
             // If we have turned, check whether we have fulfilled any turn mode
             // requirements.
             if ((step.getType() == MoveStepType.TURN_LEFT || step.getType() == MoveStepType.TURN_RIGHT)
-                && entity.usesTurnMode()) {
+                && entity.usesTurnMode(overallMoveType)) {
                 int straight = 0;
                 if (prevStep != null) {
                     straight = prevStep.getNStraight();

@@ -1100,7 +1100,7 @@ public final class UnitToolTip {
                 int[] ranges;
 
                 if (entity.isAero() && !entity.isAeroLandedOnGroundMap()) {
-                    ranges = weaponType.getATRanges();
+                    ranges = weaponType.getATRanges(curWp);
                 } else {
                     ranges = weaponType.getRanges(curWp);
                 }

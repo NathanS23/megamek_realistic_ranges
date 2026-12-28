@@ -185,6 +185,8 @@ public class WeaponAttackActionToHitTest {
         when(mockWeaponType.getRanges(any(), any())).thenReturn(new int[] { 0, 3, 10, 20, 20 });
         when(mockWeaponType.getWRanges()).thenReturn(new int[] { 0, 3, 10, 20, 20 });
         when(mockWeaponType.getATRanges()).thenReturn(new int[] { 0, 3, 10, 20, 20 });
+        when(mockWeaponType.getWRanges(any())).thenCallRealMethod();
+        when(mockWeaponType.getATRanges(any())).thenCallRealMethod();
 
         // Mock Weapon
         mockWeapon = mock(WeaponMounted.class);

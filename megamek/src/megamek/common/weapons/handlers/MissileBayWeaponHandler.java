@@ -96,7 +96,7 @@ public class MissileBayWeaponHandler extends AmmoBayWeaponHandler {
         double av = 0;
         double counterAV;
         int weaponArmor = 0;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
 
         for (WeaponMounted bayW : weapon.getBayWeapons()) {
             // check the currently loaded ammo
@@ -446,7 +446,7 @@ public class MissileBayWeaponHandler extends AmmoBayWeaponHandler {
 
         Report.addNewline(vPhaseReport);
         // loop through weapons in bay and do damage
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
         int hits = 1;
         int nCluster = 1;
         for (WeaponMounted m : weapon.getBayWeapons()) {
@@ -494,7 +494,7 @@ public class MissileBayWeaponHandler extends AmmoBayWeaponHandler {
                         // absorbed damage shouldn't reduce incoming damage,
                         // since the incoming damage was reduced in
                         // Compute.directBlowInfantryDamage
-                        nDamage = -weaponType.getDamage(nRange)
+                        nDamage = -weaponType.getDamage(getBaseRangeToTarget())
                               * Math.min(nCluster, hits);
                     }
                     bldgAbsorbs = (int) Math.round(nDamage

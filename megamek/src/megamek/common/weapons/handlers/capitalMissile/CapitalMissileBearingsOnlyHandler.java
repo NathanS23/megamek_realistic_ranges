@@ -809,7 +809,7 @@ public class CapitalMissileBearingsOnlyHandler extends AmmoBayWeaponHandler {
     @Override
     protected int calcDamagePerHit() {
         AmmoType ammoType = ammo.getType();
-        double toReturn = weaponType.getDamage(nRange);
+        double toReturn = weaponType.getDamage(getBaseRangeToTarget());
 
         // AR10 munitions
         if (ammoType != null) {

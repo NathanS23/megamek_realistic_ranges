@@ -100,7 +100,7 @@ public class BayWeaponHandler extends WeaponHandler {
     @Override
     protected int calcAttackValue() {
         double av = 0;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
 
         for (WeaponMounted m : weapon.getBayWeapons()) {
             av += getAv(m, range);
@@ -152,7 +152,7 @@ public class BayWeaponHandler extends WeaponHandler {
             return false;
         }
         // If every in-range PPC burned out, no shot can hit the target or start a fire on a miss (TO:AUE p.149).
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
         return weapon.getBayWeapons().stream().noneMatch(member -> getAv(member, range) > 0);
     }
 
@@ -165,7 +165,7 @@ public class BayWeaponHandler extends WeaponHandler {
     /** A shorter-ranged PPC in a mixed bay keeps its capacitor charge when only the longer-ranged weapons fire. */
     private boolean isCapacitorPpcOutOfRange(WeaponMounted m) {
         return m.firesCapacitorCharge()
-              && RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false) > m.getType().getMaxRange(m);
+              && RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false) > m.getType().getMaxRange(m);
     }
 
     /** A bay's Damage Value is its weapons' total rounded normally: three NL55s make 17 (SO p.88) */
@@ -368,7 +368,7 @@ public class BayWeaponHandler extends WeaponHandler {
 
         Report.addNewline(vPhaseReport);
         // loop through weapons in bay and do damage
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
         int hits = 1;
         int nCluster = 1;
         for (WeaponMounted m : weapon.getBayWeapons()) {
@@ -401,7 +401,7 @@ public class BayWeaponHandler extends WeaponHandler {
                         // absorbed damage shouldn't reduce incoming damage,
                         // since the incoming damage was reduced in
                         // Compute.directBlowInfantryDamage
-                        nDamage = -weaponType.getDamage(nRange) * Math.min(nCluster, hits);
+                        nDamage = -weaponType.getDamage(getBaseRangeToTarget()) * Math.min(nCluster, hits);
                     }
                     bldgAbsorbs = (int) Math.round(nDamage * bldg.getInfDmgFromInside());
                 } else {
@@ -669,7 +669,7 @@ public class BayWeaponHandler extends WeaponHandler {
         ToHitData autoHit = new ToHitData();
         autoHit.addModifier(TargetRoll.AUTOMATIC_SUCCESS, "if the bay hits, all bay weapons hit");
         int replaceReport;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
         for (WeaponMounted m : weapon.getBayWeapons()) {
             if (firesWithBay(m) && (!resolvesGunInStandardScale(m) || m.getAttackValue(range) > 0)) {
                 WeaponType bayWType = m.getType();

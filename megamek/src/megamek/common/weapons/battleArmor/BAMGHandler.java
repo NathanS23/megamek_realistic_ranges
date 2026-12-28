@@ -66,6 +66,11 @@ public class BAMGHandler extends WeaponHandler {
         damageType = DamageType.ANTI_INFANTRY;
     }
 
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
     /*
      * (non-Javadoc)
      *

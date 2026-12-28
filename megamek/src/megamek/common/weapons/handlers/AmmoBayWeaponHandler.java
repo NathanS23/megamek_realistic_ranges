@@ -79,7 +79,7 @@ public class AmmoBayWeaponHandler extends BayWeaponHandler {
     protected int calcAttackValue() {
 
         double av = 0;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
 
         for (WeaponMounted bayW : weapon.getBayWeapons()) {
             // check the currently loaded ammo

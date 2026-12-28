@@ -43,6 +43,7 @@ import jakarta.annotation.Nullable;
 import megamek.common.Hex;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.equipment.WeaponMounted;
 import megamek.common.equipment.WeaponType;
 import megamek.common.moves.MovePath;
@@ -364,7 +365,8 @@ final class TownLegPlanner {
         int leash = MINIMUM_LEASH;
         for (WeaponMounted weapon : unit.getWeaponList()) {
             if (weapon.getType() instanceof WeaponType weaponType) {
-                leash = Math.max(leash, weaponType.getMediumRange());
+                leash = Math.max(leash,
+                      weaponType.getMediumRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
             }
         }
         return leash;

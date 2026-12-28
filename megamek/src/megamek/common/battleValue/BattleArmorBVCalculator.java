@@ -61,6 +61,7 @@ import megamek.common.units.Entity;
 public class BattleArmorBVCalculator extends BVCalculator {
 
     private int currentTrooper;
+    private boolean isAntiMekSection = false;
 
     BattleArmorBVCalculator(Entity entity) {
         super(entity);
@@ -156,8 +157,15 @@ public class BattleArmorBVCalculator extends BVCalculator {
         reportPossibleWeaponSection("Weapons:", weaponFilter);
         reportPossibleWeaponSection("Squad Support:", supportFilter);
         if (battleArmor.canMakeAntiMekAttacks()) {
+            isAntiMekSection = true;
             reportPossibleWeaponSection("Anti-Mek:", antiMekFilter);
+            isAntiMekSection = false;
         }
+    }
+
+    @Override
+    protected boolean countsAsRangedAttack() {
+        return !isAntiMekSection;
     }
 
     @Override

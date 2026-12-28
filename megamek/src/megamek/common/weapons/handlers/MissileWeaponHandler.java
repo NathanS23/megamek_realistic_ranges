@@ -37,15 +37,19 @@ package megamek.common.weapons.handlers;
 import static megamek.common.equipment.AmmoType.INCENDIARY_MOD;
 
 import java.io.Serial;
+import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Vector;
 
+import jakarta.annotation.Nullable;
 import megamek.common.RangeType;
 import megamek.common.Report;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.battleArmor.BattleArmor;
+import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.ComputeECM;
@@ -85,6 +89,10 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
     protected boolean multiAMS;
     /** Whether this attack's Magnetic Pulse missiles have been reported striking */
     private boolean magneticPulseReported = false;
+    /** The number of missiles in this attack if they already missed another unit in the hex, otherwise 0 (house rule) */
+    private int strayMissiles = 0;
+    /** The number of missiles of this attack that did not hit its target */
+    private int missilesLeftOver = 0;
 
     public MissileWeaponHandler(ToHitData t, WeaponAttackAction w, Game g, TWGameManager m)
           throws EntityLoadingException {
@@ -95,6 +103,118 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
         advancedPD = g.getOptions().booleanOption(OptionsConstants.ADVANCED_AERO_RULES_STRATOPS_ADV_POINT_DEFENSE);
         multiAMS = g.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_MULTI_USE_AMS);
         sSalvoType = " missile(s) ";
+    }
+
+    /** @return True if this attack is made with missiles that already missed another unit in the hex (house rule) */
+    protected boolean isStrayMissileAttack() {
+        return strayMissiles > 0;
+    }
+
+    /** @return The number of missiles fired per launcher, or the number that are left in a stray missile attack */
+    protected int getRackSize() {
+        return isStrayMissileAttack() ? strayMissiles : weaponType.getRackSize();
+    }
+
+    /** @return The number of battle armor troopers firing; 1 for stray missiles, which are counted in total */
+    protected int getFiringTroopers() {
+        return isStrayMissileAttack() ? 1 : ((BattleArmor) attackingEntity).getShootingStrength();
+    }
+
+    /**
+     * Lets the missiles that did not hit the target attack another random unit in its hex. Those that miss go on to the
+     * next random unit, until no missiles are left or every unit has been attacked once (house rule). Does nothing if
+     * the rule is off or does not cover this attack.
+     *
+     * @param missilesOnTarget the number of missiles that hit the target
+     */
+    protected void resolveStrayMissiles(GamePhase phase, Vector<Report> vPhaseReport, int missilesOnTarget) {
+        boolean isSquadWeapon = (attackingEntity instanceof BattleArmor)
+              && (weapon.getLocation() == BattleArmor.LOC_SQUAD)
+              && !weapon.isSquadSupportWeapon();
+        int missilesFired = getRackSize() * (isSquadWeapon ? getFiringTroopers() : 1);
+        // Conventional infantry is hit by the whole salvo in one lump
+        missilesLeftOver = (!bMissed && target.isConventionalInfantry())
+              ? 0 : Math.max(0, missilesFired - missilesOnTarget);
+        if ((missilesLeftOver == 0) || !canHaveStrayMissiles()) {
+            return;
+        }
+
+        Coords position = target.getPosition();
+        List<Entity> remainingUnits = new ArrayList<>(game.getEntitiesVector(position, target.getBoardId()));
+        while (!remainingUnits.isEmpty()) {
+            Entity entity = remainingUnits.remove(Compute.randomInt(remainingUnits.size()));
+            if (entity.equals(target) || entity.equals(attackingEntity) || entity.isDestroyed() || entity.isDoomed()) {
+                continue;
+            }
+            MissileWeaponHandler strayAttack = createStrayMissileAttack(entity);
+            if (strayAttack == null) {
+                continue;
+            }
+            Report report = new Report(3427);
+            report.subject = subjectId;
+            report.indent(2);
+            report.add(missilesLeftOver);
+            vPhaseReport.addElement(report);
+            strayAttack.strayMissiles = missilesLeftOver;
+            strayAttack.missilesLeftOver = missilesLeftOver;
+            strayAttack.handle(phase, vPhaseReport);
+            missilesLeftOver = strayAttack.missilesLeftOver;
+            if (missilesLeftOver == 0) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * Stray missiles come only from attacks on units that use the cluster table. Missed smoke and anti-TSM missiles are
+     * left out, as they scatter to another hex.
+     */
+    private boolean canHaveStrayMissiles() {
+        return !isStrayMissileAttack()
+              && !weaponAttackAction.isNemesisConfused()
+              && (target instanceof Entity)
+              && (target.getPosition() != null)
+              && (attackingEntity.getSwarmTargetId() != target.getId())
+              && !attackingEntity.isSpaceborne()
+              && !weaponAttackAction.isAirToAir(game)
+              && (!weaponAttackAction.isAirToGround(game) || usesInfantryDamageTable())
+              && !ammo.getType().getMunitionType().contains(Munitions.M_SMOKE_WARHEAD)
+              && !ammo.getType().getMunitionType().contains(Munitions.M_ANTI_TSM)
+              && CombinedArmsRules.canHaveStrayMissiles(game, weaponType.getAmmoType());
+    }
+
+    /**
+     * Creates the attack of stray missiles on another unit. These missiles are already in flight, so this uses no ammo
+     * and leaves the state of the launcher unchanged.
+     *
+     * @return the new attack, or null if the unit cannot be attacked
+     */
+    private @Nullable MissileWeaponHandler createStrayMissileAttack(Entity newTarget) {
+        WeaponAttackAction newAction = new WeaponAttackAction(weaponAttackAction.getEntityId(), newTarget.getId(),
+              weaponAttackAction.getWeaponId());
+        newAction.setAmmoId(weaponAttackAction.getAmmoId());
+        newAction.setAmmoMunitionType(weaponAttackAction.getAmmoMunitionType());
+        newAction.setAmmoCarrier(weaponAttackAction.getAmmoCarrier());
+
+        Mounted<?> linkedAmmo = weapon.getLinked();
+        Mounted<?> nextAmmo = ammo.getLinked();
+        int shotsLeft = ammo.getBaseShotsLeft();
+        boolean wasUsed = weapon.isUsedThisRound();
+        boolean wasFired = weapon.isFired();
+        try {
+            weapon.setLinked(ammo);
+            ammo.setShotsLeft(shotsLeft + 1);
+            weapon.setUsedThisRound(false);
+            weapon.setFired(false);
+            return (((Weapon) weapon.getType()).fire(newAction, game, gameManager) instanceof MissileWeaponHandler newAttack)
+                  ? newAttack : null;
+        } finally {
+            ammo.setShotsLeft(shotsLeft);
+            ammo.setLinked(nextAmmo);
+            weapon.setLinked(linkedAmmo);
+            weapon.setUsedThisRound(wasUsed);
+            weapon.setFired(wasFired);
+        }
     }
 
     @Override
@@ -109,9 +229,9 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
                 int shootingStrength = 1;
                 if ((weapon.getLocation() == BattleArmor.LOC_SQUAD)
                       && !(weapon.isSquadSupportWeapon())) {
-                    shootingStrength = ((BattleArmor) attackingEntity).getShootingStrength();
+                    shootingStrength = getFiringTroopers();
                 }
-                r.add(weaponType.getRackSize() * shootingStrength);
+                r.add(getRackSize() * shootingStrength);
                 r.add(sSalvoType);
                 r.add(" ");
                 vPhaseReport.add(r);
@@ -119,7 +239,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
             }
             Report r = new Report(3325);
             r.subject = subjectId;
-            r.add(weaponType.getRackSize());
+            r.add(getRackSize());
             r.add(sSalvoType);
             r.add(" ");
             vPhaseReport.add(r);
@@ -257,19 +377,19 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
         if (allShotsHit()) {
             // We want buildings and large craft to be able to affect this number with AMS
             // treat as a Streak launcher (cluster roll 11) to make this happen
-            missilesHit = Compute.missilesHit(weaponType.getRackSize(), nMissilesModifier,
+            missilesHit = Compute.missilesHit(getRackSize(), nMissilesModifier,
                   weapon.isHotLoaded(), true, isAdvancedAMS());
         } else {
             if (attackingEntity instanceof BattleArmor) {
                 int shootingStrength = 1;
                 if ((weapon.getLocation() == BattleArmor.LOC_SQUAD)
                       && !weapon.isSquadSupportWeapon()) {
-                    shootingStrength = ((BattleArmor) attackingEntity).getShootingStrength();
+                    shootingStrength = getFiringTroopers();
                 }
-                missilesHit = Compute.missilesHit(weaponType.getRackSize() * shootingStrength,
+                missilesHit = Compute.missilesHit(getRackSize() * shootingStrength,
                       nMissilesModifier, weapon.isHotLoaded(), false, isAdvancedAMS());
             } else {
-                missilesHit = Compute.missilesHit(weaponType.getRackSize(), nMissilesModifier,
+                missilesHit = Compute.missilesHit(getRackSize(), nMissilesModifier,
                       weapon.isHotLoaded(), false, isAdvancedAMS());
             }
         }
@@ -310,7 +430,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
     protected int calcDamagePerHit() {
         if (target.isConventionalInfantry()) {
             double toReturn = Compute.directBlowInfantryDamage(
-                  weaponType.getRackSize(), getInfantryDamageClassShift(),
+                  getRackSize(), getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
@@ -341,7 +461,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
     @Override
     protected int calcAttackValue() {
         int av = 0;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
         if (range == WeaponType.RANGE_SHORT) {
             av = weaponType.getRoundShortAV();
         } else if (range == WeaponType.RANGE_MED) {
@@ -666,9 +786,9 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
         final boolean bldgDamagedOnMiss = targetInBuilding
               && !(target instanceof Infantry)
               && attackingEntity.getPosition().distance(target.getPosition()) <= 1;
-        boolean bNemesisConfusable = isNemesisConfusable();
+        boolean bNemesisConfusable = isNemesisConfusable() && !isStrayMissileAttack();
 
-        if (entityTarget != null) {
+        if ((entityTarget != null) && !isStrayMissileAttack()) {
             attackingEntity.setLastTarget(entityTarget.getId());
             attackingEntity.setLastTargetDisplayName(entityTarget.getDisplayName());
         }
@@ -832,7 +952,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
 
         // Do this stuff first, because some weapon's miss report reference the
         // amount of shots fired and stuff.
-        if (!shotAtNemesisTarget) {
+        if (!shotAtNemesisTarget && !isStrayMissileAttack()) {
             addHeat();
         }
 
@@ -840,7 +960,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
         // If this boolean is true, don't report
         // the miss later, as we already reported
         // it in doChecks
-        boolean missReported = doChecks(vPhaseReport);
+        boolean missReported = !isStrayMissileAttack() && doChecks(vPhaseReport);
 
         // This is for firing ATM/LRM/MML/MRM/SRMs at a DropShip, but is ignored for
         // ground-to-air fire
@@ -869,6 +989,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
 
             // Works out fire setting, AMS shots, and whether continuation is necessary.
             if (!handleSpecialMiss(entityTarget, bldgDamagedOnMiss, bldg, vPhaseReport)) {
+                resolveStrayMissiles(phase, vPhaseReport, 0);
                 return false;
             }
         }
@@ -967,6 +1088,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
             // If none of the above apply
             hits = calcHits(vPhaseReport);
         }
+        int missilesOnTarget = hits;
 
         // We have to adjust the reports on a miss, so they line up
         if (bMissed && (id != vPhaseReport.size())) {
@@ -999,7 +1121,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
                         // absorbed damage shouldn't reduce incoming damage,
                         // since the incoming damage was reduced in
                         // Compute.directBlowInfantryDamage
-                        nDamage = -weaponType.getDamage(nRange) * Math.min(nCluster, hits);
+                        nDamage = -weaponType.getDamage(getBaseRangeToTarget()) * Math.min(nCluster, hits);
                     }
                     bldgAbsorbs = (int) Math.round(nDamage * bldg.getInfDmgFromInside());
                 } else {
@@ -1070,6 +1192,9 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
             }
         }
         Report.addNewline(vPhaseReport);
+        if (!bMissed) {
+            resolveStrayMissiles(phase, vPhaseReport, missilesOnTarget);
+        }
         return false;
     }
 

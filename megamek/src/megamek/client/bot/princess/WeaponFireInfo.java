@@ -55,6 +55,7 @@ import megamek.common.actions.ArtilleryAttackAction;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.scatter.Scatter;
 import megamek.common.enums.GamePhase;
@@ -601,6 +602,7 @@ public class WeaponFireInfo {
                 int maxRange = game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)
                       ? weaponType.getExtremeRange()
                       : weaponType.getLongRange();
+                maxRange *= CombinedArmsRules.weaponRangeMultiplier(bayWeapon);
                 int targetDistance = getShooter().getPosition().distance(getTarget().getPosition());
                 if (shooter.isAirborne() && target.isAirborne()) {
                     targetDistance /= 16;

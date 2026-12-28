@@ -137,6 +137,7 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedRules, OptionsConstants.ADVANCED_LIGHTNING_STORM_TARGETS_UNITS, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_DOUBLE_BLIND, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_TAC_OPS_SENSORS, false);
+        addOption(advancedRules, OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_SUPPRESS_ALL_DB_MESSAGES, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_SUPPRESS_DB_BV, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_TEAM_VISION, true);
@@ -203,6 +204,12 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_START_FIRE, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_LOS_RANGE, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_LOS1, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ALTERNATIVE_DAMAGE, false);
@@ -263,6 +270,11 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SPRINT, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_STANDING_STILL, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_EVADE, false);
+        addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE, false);
+        addOption(advancedGroundMovement,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING,
+              false);
+        addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SKILLED_EVASION, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_LEAPING, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_CLIMBING, false);

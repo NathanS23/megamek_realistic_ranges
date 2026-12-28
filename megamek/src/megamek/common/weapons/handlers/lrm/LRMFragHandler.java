@@ -82,7 +82,7 @@ public class LRMFragHandler extends LRMHandler {
         }
         // against infantry, we have 1 hit
         if (target.isConventionalInfantry()) {
-            toReturn = weaponType.getRackSize();
+            toReturn = getRackSize();
             if (bDirect) {
                 toReturn += (int) floor(toHit.getMoS() / 3.0);
             }

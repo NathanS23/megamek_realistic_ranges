@@ -45,10 +45,12 @@ import megamek.common.ToHitData;
 import megamek.common.actions.compute.ComputeEnvironmentalToHitMods;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.equipment.EquipmentType;
 import megamek.common.equipment.MiscMounted;
 import megamek.common.equipment.MiscType;
+import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponType;
 import megamek.common.game.Game;
 import megamek.common.options.OptionsConstants;
@@ -544,8 +546,8 @@ public final class ReconCameraRules {
 
     private static int rangeBracket(Game game, Entity camera, int distance) {
         WeaponType tag = tagFor(camera);
-        int[] ranges = { tag.getMinimumRange(), tag.getShortRange(), tag.getMediumRange(), tag.getLongRange(),
-                         tag.getExtremeRange() };
+        // The camera works like a TAG that the unit does not actually carry, so ask for the ranges of one mounted on it
+        int[] ranges = tag.getRanges(Mounted.createMounted(camera, tag));
         boolean useExtremeRange = game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE);
         return RangeType.rangeBracket(distance, ranges, useExtremeRange, false);
     }

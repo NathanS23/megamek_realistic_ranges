@@ -78,6 +78,12 @@ subprojects {
         }
     }
 
+    // The fork name keeps the artifacts of this build apart from official ones.
+    def forkProperty = versionProperties.getProperty("fork")
+    if (suiteVersion == null && forkProperty != null && !forkProperty.trim().isEmpty()) {
+        processedVersion = String.format("%s-%s", processedVersion, forkProperty.trim())
+    }
+
     if (project.hasProperty("extraVersion")) {
         processedVersion = String.format("%s-%s", processedVersion, project.getProperty('extraVersion'))
     }

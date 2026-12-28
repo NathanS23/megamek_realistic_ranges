@@ -154,7 +154,7 @@ public record UnderwaterFire(@Nullable TargetRollModifier blocked, @Nullable int
 
         // Underwater the weapon uses its underwater range table. Torpedo and multi-purpose missiles keep
         // their surface ranges, and multi-purpose missiles are the one exception allowed to hit dry targets.
-        int[] ranges = weaponType.getWRanges();
+        int[] ranges = weaponType.getWRanges(weapon);
         boolean multiPurposeMissile = false;
         if ((firingAmmo != null) && (firingAmmo.getType() instanceof AmmoType ammoType)
               && isTorpedoCapableLauncher(weaponType.getAmmoType())) {

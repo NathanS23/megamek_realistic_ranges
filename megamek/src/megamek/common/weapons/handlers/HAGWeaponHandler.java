@@ -106,9 +106,9 @@ public class HAGWeaponHandler extends AmmoWeaponHandler {
         }
         int nHits;
         int nHitsModifier = getClusterModifiers(true);
-        if (nRange <= weaponType.getShortRange()) {
+        if (getBaseRangeToTarget() <= weaponType.getShortRange()) {
             nHitsModifier += 2;
-        } else if (nRange > weaponType.getMediumRange()) {
+        } else if (getBaseRangeToTarget() > weaponType.getMediumRange()) {
             nHitsModifier -= 2;
         }
 

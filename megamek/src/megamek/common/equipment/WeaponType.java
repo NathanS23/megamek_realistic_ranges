@@ -42,6 +42,7 @@ import java.util.Map;
 
 import megamek.common.RangeType;
 import megamek.common.alphaStrike.AlphaStrikeElement;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.equipment.AmmoType.AmmoTypeEnum;
 import megamek.common.game.Game;
@@ -937,7 +938,27 @@ public class WeaponType extends EquipmentType {
         return getRanges(weapon, weapon.getLinked());
     }
 
+    /**
+     * Returns the range brackets of a mounted weapon with the given ammo, including any house rule that doubles them.
+     *
+     * @param weapon the weapon mount
+     * @param ammo   the ammo to use, or {@code null}
+     *
+     * @return the ranges, indexed by {@link RangeType} from minimum to extreme
+     */
     public int[] getRanges(Mounted<?> weapon, Mounted<?> ammo) {
+        return CombinedArmsRules.scaleRanges(weapon, getBaseRanges(weapon, ammo));
+    }
+
+    /**
+     * Returns the range brackets of a mounted weapon with the given ammo, before any house rule that doubles them.
+     *
+     * @param weapon the weapon mount
+     * @param ammo   the ammo to use, or {@code null}
+     *
+     * @return the ranges, indexed by {@link RangeType} from minimum to extreme
+     */
+    public int[] getBaseRanges(Mounted<?> weapon, Mounted<?> ammo) {
         // modify the ranges for ATM missile systems based on the ammo selected
         // FIXME: this is not the right place to hardcode these
         int minRange = getMinimumRange();
@@ -1080,6 +1101,15 @@ public class WeaponType extends EquipmentType {
         };
     }
 
+    /**
+     * @param weapon the weapon mount
+     *
+     * @return the underwater ranges of this mount, including any house rule that doubles them
+     */
+    public int[] getWRanges(Mounted<?> weapon) {
+        return CombinedArmsRules.scaleRanges(weapon, getWRanges());
+    }
+
     public int getWShortRange() {
         return waterShortRange;
     }
@@ -1156,6 +1186,15 @@ public class WeaponType extends EquipmentType {
             return new int[] { Integer.MIN_VALUE, 12, 24, 40, 50 };
         }
         return new int[] { Integer.MIN_VALUE, 6, 12, 20, 25 };
+    }
+
+    /**
+     * @param weapon the weapon mount
+     *
+     * @return the aerospace range brackets of this mount, including any house rule that doubles them
+     */
+    public int[] getATRanges(Mounted<?> weapon) {
+        return CombinedArmsRules.scaleRanges(weapon, getATRanges());
     }
 
     public int getMissileArmor() {

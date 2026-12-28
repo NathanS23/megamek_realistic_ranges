@@ -49,6 +49,7 @@ import megamek.common.RangeType;
 import megamek.common.board.Board;
 import megamek.common.board.BoardHelper;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.TurretFacing;
@@ -422,7 +423,7 @@ public class FiringArcSpriteHandler extends BoardViewSpriteHandler implements IP
         ranges[0] = weaponType.getRanges(weapon, ammoMounted);
 
         // gather underwater ranges
-        ranges[1] = weaponType.getWRanges();
+        ranges[1] = weaponType.getWRanges(weapon);
         if (ammoType != null) {
             if ((weaponType.getAmmoType() == AmmoType.AmmoTypeEnum.SRM)
                   || (weaponType.getAmmoType() == AmmoType.AmmoTypeEnum.SRM_IMP)
@@ -444,8 +445,9 @@ public class FiringArcSpriteHandler extends BoardViewSpriteHandler implements IP
         // things easier)
         if (weaponType instanceof InfantryWeapon infantryWeapon) {
             int iR = infantryWeapon.getInfantryRange();
-            ranges[0] = new int[] { 0, iR, iR * 2, iR * 3, 0 };
-            ranges[1] = new int[] { 0, iR / 2, (iR / 2) * 2, (iR / 2) * 3, 0 };
+            ranges[0] = CombinedArmsRules.scaleRanges(weapon, new int[] { 0, iR, iR * 2, iR * 3, 0 });
+            ranges[1] = CombinedArmsRules.scaleRanges(weapon,
+                  new int[] { 0, iR / 2, (iR / 2) * 2, (iR / 2) * 3, 0 });
         }
 
         // Artillery gets fixed ranges, 100 as an arbitrary
@@ -479,6 +481,7 @@ public class FiringArcSpriteHandler extends BoardViewSpriteHandler implements IP
                         ranges[0] = new int[] { 0, 3, 6, 9, 12 };
                     }
                 }
+                ranges[0] = CombinedArmsRules.scaleRanges(weapon, ranges[0]);
             }
         }
 
@@ -510,6 +513,7 @@ public class FiringArcSpriteHandler extends BoardViewSpriteHandler implements IP
                 if (game.getBoard(firingEntity).isGround()) {
                     rangeMultiplier *= 8;
                 }
+                rangeMultiplier *= CombinedArmsRules.weaponRangeMultiplier(weapon);
 
                 for (int rangeIndex = RangeType.RANGE_MINIMUM; rangeIndex <= RangeType.RANGE_EXTREME; rangeIndex++) {
                     if (maxRange >= rangeIndex) {

@@ -64,6 +64,7 @@ import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
 import megamek.common.compute.AimedShotLocations;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.ComputeSideTable;
@@ -1200,7 +1201,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
                             // absorbed damage shouldn't reduce incoming damage,
                             // since the incoming damage was reduced in
                             // Compute.directBlowInfantryDamage
-                            nDamage = -weaponType.getDamage(nRange)
+                            nDamage = -weaponType.getDamage(getBaseRangeToTarget())
                                   * Math.min(nCluster, hits);
                         }
                         bldgAbsorbs = (int) Math.round(nDamage
@@ -1392,7 +1393,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
      * @return an <code>int</code> representing the damage dealt per hit.
      */
     protected int calcDamagePerHit() {
-        double toReturn = weaponType.getDamage(nRange);
+        double toReturn = weaponType.getDamage(getBaseRangeToTarget());
 
         // Check for BA vs BA weapon effectiveness, if option is on
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_BA_VS_BA)
@@ -1493,12 +1494,12 @@ public class WeaponHandler implements AttackHandler, Serializable {
                 av = weaponType.getRoundShortAV();
             } else {
                 // otherwise just use the full weapon damage by range
-                av = weaponType.getDamage(nRange);
+                av = weaponType.getDamage(getBaseRangeToTarget());
             }
         } else {
             // we have an airborne attacker, so we need to use aero range
             // brackets
-            int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(),
+            int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon),
                   true, false);
             if (range == WeaponType.RANGE_SHORT) {
                 av = weaponType.getRoundShortAV();
@@ -2136,10 +2137,16 @@ public class WeaponHandler implements AttackHandler, Serializable {
         hit.setCapMisCritMod(getCapMisMod());
         hit.setFirstHit(firstHit);
         hit.setAttackerId(getAttackerId());
+        hit.setSpillsOverToInfantry(spillsOverToInfantry());
 
         if (weapon.isWeaponGroup()) {
             hit.setSingleAV(attackValue);
         }
+    }
+
+    /** Whether damage left over after destroying conventional infantry can go on to other infantry (house rule). */
+    protected boolean spillsOverToInfantry() {
+        return false;
     }
 
     protected void useAmmo() {
@@ -2469,6 +2476,16 @@ public class WeaponHandler implements AttackHandler, Serializable {
         if ((weaponEntity != null) && (weaponEntity.getGame() != game)) {
             weaponEntity.setGame(game);
         }
+    }
+
+    /**
+     * Returns the distance to use with the weapon type's own range getters and range-dependent damage, which know
+     * nothing of the double range house rules.
+     *
+     * @return the distance to the target, converted to the weapon's normal ranges
+     */
+    protected int getBaseRangeToTarget() {
+        return CombinedArmsRules.toBaseRange(weapon, nRange);
     }
 
     protected int getClusterModifiers(boolean clusterRangePenalty) {

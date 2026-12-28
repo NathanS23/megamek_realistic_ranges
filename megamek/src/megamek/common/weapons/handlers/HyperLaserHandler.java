@@ -108,18 +108,18 @@ public class HyperLaserHandler extends EnergyWeaponHandler {
     @Override
     protected int calcDamagePerHit() {
         int[] nRanges = weaponType.getRanges(weapon);
-        double toReturn = weaponType.getDamage(nRange);
+        double toReturn = weaponType.getDamage(getBaseRangeToTarget());
 
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ENERGY_WEAPONS)
               && weapon.hasModes()) {
-            toReturn = Compute.dialDownDamage(weapon, weaponType, nRange);
+            toReturn = Compute.dialDownDamage(weapon, weaponType, getBaseRangeToTarget());
         }
 
         // Check for Altered Damage from Energy Weapons (TacOp, pg.83)
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ALTERNATIVE_DAMAGE)) {
             if (nRange <= 1) {
                 toReturn++;
-            } else if (nRange > weaponType.getMediumRange() && nRange <= weaponType.getLongRange()) {
+            } else if (getBaseRangeToTarget() > weaponType.getMediumRange() && getBaseRangeToTarget() <= weaponType.getLongRange()) {
                 toReturn--;
             }
         }

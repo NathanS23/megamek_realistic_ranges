@@ -156,13 +156,15 @@ public class SRMInfernoHandler extends SRMHandler {
 
         // Do this stuff first, because some weapon's miss report reference the
         // amount of shots fired and stuff.
-        addHeat();
+        if (!isStrayMissileAttack()) {
+            addHeat();
+        }
 
         // Any necessary PSRs, jam checks, etc.
         // If this boolean is true, don't report
         // the miss later, as we already reported
         // it in doChecks
-        boolean missReported = doChecks(vPhaseReport);
+        boolean missReported = !isStrayMissileAttack() && doChecks(vPhaseReport);
         if (missReported) {
             bMissed = true;
         }
@@ -171,6 +173,7 @@ public class SRMInfernoHandler extends SRMHandler {
             reportMiss(vPhaseReport);
             // Works out fire setting, AMS shots, and whether continuation is necessary.
             if (!handleSpecialMiss(entityTarget, bldgDamagedOnMiss, bldg, vPhaseReport)) {
+                resolveStrayMissiles(phase, vPhaseReport, 0);
                 return false;
             }
         }
@@ -188,6 +191,7 @@ public class SRMInfernoHandler extends SRMHandler {
               target,
               hits,
               weapon.getCalledShot().getCall()));
+        resolveStrayMissiles(phase, vPhaseReport, hits);
         return false;
     }
 
@@ -200,19 +204,19 @@ public class SRMInfernoHandler extends SRMHandler {
                 bSalvo = true;
                 Report r = new Report(3325);
                 r.subject = subjectId;
-                r.add(weaponType.getRackSize() * ((BattleArmor) attackingEntity).getShootingStrength());
+                r.add(getRackSize() * getFiringTroopers());
                 r.add(sSalvoType);
                 r.add(toHit.getTableDesc());
                 vPhaseReport.add(r);
-                return ((BattleArmor) attackingEntity).getShootingStrength() * weaponType.getRackSize();
+                return getFiringTroopers() * getRackSize();
             }
             Report r = new Report(3325);
             r.subject = subjectId;
-            r.add(weaponType.getRackSize());
+            r.add(getRackSize());
             r.add(sSalvoType);
             r.add(toHit.getTableDesc());
             vPhaseReport.add(r);
-            return weaponType.getRackSize();
+            return getRackSize();
         }
         int missilesHit;
         int nMissilesModifier = getClusterModifiers(true);
@@ -231,17 +235,17 @@ public class SRMInfernoHandler extends SRMHandler {
         if (allShotsHit()) {
             // We want buildings and large craft to be able to affect this number with AMS
             // treat as a Streak launcher (cluster roll 11) to make this happen
-            missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+            missilesHit = Compute.missilesHit(getRackSize(),
                   nMissilesModifier, weapon.isHotLoaded(), true,
                   isAdvancedAMS());
         } else {
             if (attackingEntity instanceof BattleArmor) {
-                missilesHit = Compute.missilesHit(weaponType.getRackSize()
-                            * ((BattleArmor) attackingEntity).getShootingStrength(),
+                missilesHit = Compute.missilesHit(getRackSize()
+                            * getFiringTroopers(),
                       nMissilesModifier, weapon.isHotLoaded(), false,
                       isAdvancedAMS());
             } else {
-                missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+                missilesHit = Compute.missilesHit(getRackSize(),
                       nMissilesModifier, weapon.isHotLoaded(), false,
                       isAdvancedAMS());
             }

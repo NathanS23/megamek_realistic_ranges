@@ -48,6 +48,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntUnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.swing.*;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
@@ -77,6 +79,7 @@ import megamek.common.ToHitData;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
 import megamek.common.compute.ArtilleryRange;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.WeaponSortOrder;
 import megamek.common.equipment.AmmoMounted;
@@ -110,6 +113,9 @@ import megamek.logging.MMLogger;
  */
 public class WeaponPanel extends PicMap implements ListSelectionListener, ActionListener, IPreferenceChangeListener {
     private static final MMLogger logger = MMLogger.create(WeaponPanel.class);
+
+    /** A displayed range bracket: a single hex such as "3", or a span such as "4 - 6" or "7-12". */
+    private static final Pattern RANGE_TEXT = Pattern.compile("(\\d+)(?:\\s*-\\s*(\\d+))?");
 
     /**
      * Mouse adaptor for the weapon list. Supports rearranging the weapons to define a custom ordering.
@@ -1883,6 +1889,15 @@ public class WeaponPanel extends PicMap implements ListSelectionListener, Action
 
         }
 
+        if (CombinedArmsRules.weaponRangeMultiplier(mounted) > 1) {
+            wShortR.setText(doubleRangeText(wShortR.getText()));
+            wMedR.setText(doubleRangeText(wMedR.getText()));
+            wLongR.setText(doubleRangeText(wLongR.getText()));
+            if (!mounted.isInBearingsOnlyMode()) {
+                wExtR.setText(doubleRangeText(wExtR.getText()));
+            }
+        }
+
         // update weapon bay selector
         int chosen = m_chBayWeapon.getSelectedIndex();
         m_chBayWeapon.removeAllItems();
@@ -2181,6 +2196,24 @@ public class WeaponPanel extends PicMap implements ListSelectionListener, Action
 
         onResize();
     } // End private void updateRangeDisplayForAmmo( AmmoType )
+
+    /**
+     * Doubles a displayed range bracket for the double range house rules: "8 - 14" becomes "15 - 28" and the
+     * single-hex bracket "2" becomes "3 - 4".
+     *
+     * @param rangeText the displayed bracket
+     *
+     * @return the doubled bracket; the text itself if it shows no range
+     */
+    static String doubleRangeText(String rangeText) {
+        Matcher matcher = RANGE_TEXT.matcher(rangeText);
+        if (!matcher.matches()) {
+            return rangeText;
+        }
+        int nearest = Integer.parseInt(matcher.group(1));
+        int farthest = (matcher.group(2) == null) ? nearest : Integer.parseInt(matcher.group(2));
+        return (farthest == 0) ? rangeText : ((nearest * 2) - 1) + " - " + (farthest * 2);
+    }
 
     private void updateAttackValues(WeaponMounted weapon, AmmoMounted ammo) {
         WeaponType weaponType = weapon.getType();

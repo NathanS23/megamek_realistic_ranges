@@ -376,6 +376,8 @@ public class OptionsConstants {
     public static final String ADVANCED_DOUBLE_BLIND = "double_blind";
     public static final String ADVANCED_SINGLE_BLIND_BOTS = "single_blind_bots";
     public static final String ADVANCED_TAC_OPS_SENSORS = "tacops_sensors";
+    /** House rule: doubles sensor, visual, ECM/ECCM and active probe ranges. */
+    public static final String ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE = "house_double_sensor_range";
     public static final String ADVANCED_SUPPRESS_ALL_DB_MESSAGES = "suppress_all_double_blind_messages";
     public static final String ADVANCED_SUPPRESS_DB_BV = "suppress_double_blind_bv";
     public static final String ADVANCED_TEAM_VISION = "team_vision";
@@ -445,6 +447,20 @@ public class OptionsConstants {
     public static final String ADVANCED_COMBAT_TAC_OPS_PRONE_FIRE = "tacops_prone_fire";
     public static final String ADVANCED_COMBAT_TAC_OPS_START_FIRE = "tacops_start_fire";
     public static final String ADVANCED_COMBAT_TAC_OPS_RANGE = "tacops_range";
+    /** House rule: range modifiers of +0/+1/+2/+4 instead of +0/+2/+4/+6. */
+    public static final String ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS = "house_flat_range_modifiers";
+    /** House rule: doubles all weapon range brackets, but not minimum ranges. */
+    public static final String ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE = "house_double_weapon_range";
+    /** House rule: keeps infantry small arms and support weapons at normal range when weapon ranges are doubled. */
+    public static final String ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY =
+          "house_double_range_excludes_infantry";
+    /** House rule: doubles the range of missiles fired by airborne aircraft. Never exceeds double range in total. */
+    public static final String ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE =
+          "house_double_aircraft_missile_range";
+    /** House rule: excess flamer and machine gun damage carries over to other infantry in the hex. */
+    public static final String ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER = "house_infantry_damage_spillover";
+    /** House rule: LRMs and SRMs that miss their target may hit other units in the hex. */
+    public static final String ADVANCED_COMBAT_HOUSE_STRAY_MISSILES = "house_stray_missiles";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS_RANGE = "tacops_los_range";
     public static final String ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES = "tacops_dead_zones";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS1 = "tacops_LOS1";
@@ -504,6 +520,12 @@ public class OptionsConstants {
     public static final String ADVANCED_COMBAT_ADVANCED_SCATTER = "tacops_advanced_scatter";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_SPRINT = "tacops_sprint";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_STANDING_STILL = "tacops_standing_still";
+    /** House rule: VTOLs may use TacOps Sprinting and Evading when those options are on. */
+    public static final String ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE = "house_vtol_sprint_evade";
+    /** House rule: light vehicles count as half a unit for stacking. */
+    public static final String ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING = "house_light_vehicle_stacking";
+    /** House rule: infantry counts as a quarter of a unit for stacking. */
+    public static final String ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING = "house_infantry_stacking";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_EVADE = "tacops_evade";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_SKILLED_EVASION = "tacops_skilled_evasion";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_LEAPING = "tacops_leaping";

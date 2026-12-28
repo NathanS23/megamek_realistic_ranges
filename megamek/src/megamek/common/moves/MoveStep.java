@@ -56,6 +56,7 @@ import megamek.common.board.BoardLocation;
 import megamek.common.board.BridgeConstruction;
 import megamek.common.board.Coords;
 import megamek.common.board.FloorTarget;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.BuildingType;
 import megamek.common.enums.MPBoosters;
@@ -220,6 +221,9 @@ public class MoveStep implements Serializable {
     private int nDown = 0;
     // how many hexes moved in this velocity "chunk" (for aero on ground maps)
     private int nMoved = 0;
+
+    /** The number of elevation levels climbed and descended so far, not counting changes in the terrain below. */
+    private int nElevationChanges = 0;
     // for Aerospace, they may get pushed off board by OOC
     private boolean offBoard = false;
     // for optional vector movement
@@ -876,6 +880,10 @@ public class MoveStep implements Serializable {
         PhasePass phasePass = PhasePassSelector.getPhasePass(getType());
         phasePass.execute(this, game, entity, prev, cachedEntityState);
 
+        if ((type == MoveStepType.UP) || (type == MoveStepType.DOWN)) {
+            nElevationChanges++;
+        }
+
         if (noCost) {
             setMp(0);
         }
@@ -1037,6 +1045,7 @@ public class MoveStep implements Serializable {
         nStraight = prev.nStraight;
         nDown = prev.nDown;
         nMoved = prev.nMoved;
+        nElevationChanges = prev.nElevationChanges;
         additionalData = new HashMap<>(additionalData);
     }
 
@@ -2256,7 +2265,8 @@ public class MoveStep implements Serializable {
                 return;
             }
             // evading means running
-            movementType = EntityMovementType.MOVE_RUN;
+            boolean isFlyingVTOL = CombinedArmsRules.canVTOLEvade(entity) && (getClearance() > 0);
+            movementType = isFlyingVTOL ? EntityMovementType.MOVE_VTOL_RUN : EntityMovementType.MOVE_RUN;
         }
         if (type == MoveStepType.SHUTDOWN) {
             movementType = EntityMovementType.MOVE_NONE;
@@ -2712,6 +2722,13 @@ public class MoveStep implements Serializable {
                 ((VTOL) entity).isStabiliserHit(VTOL.LOC_ROTOR)) {
                 movementType = EntityMovementType.MOVE_ILLEGAL;
             }
+
+        // A VTOL sprinting under the house rule can hardly change its elevation
+        if ((movementType == EntityMovementType.MOVE_VTOL_SPRINT) &&
+            CombinedArmsRules.canVTOLSprint(entity) &&
+            (nElevationChanges > CombinedArmsRules.VTOL_SPRINT_MAX_ELEVATION_CHANGE)) {
+            movementType = EntityMovementType.MOVE_ILLEGAL;
+        }
 
         // check for UMU infantry on land
         if ((entity.getMovementMode() == EntityMovementMode.INF_UMU) &&
@@ -4975,7 +4992,8 @@ public class MoveStep implements Serializable {
         if (entity instanceof Tank ||
             (entity instanceof QuadVee && entity.getConversionMode() == QuadVee.CONV_MODE_VEHICLE)) {
             return game.getOptions()
-                       .booleanOption(OptionsConstants.ADVANCED_GROUND_MOVEMENT_VEHICLE_ADVANCED_MANEUVERS);
+                       .booleanOption(OptionsConstants.ADVANCED_GROUND_MOVEMENT_VEHICLE_ADVANCED_MANEUVERS) ||
+                   CombinedArmsRules.canVTOLSprint(entity);
         }
         if (entity instanceof LandAirMek) {
             return entity.getConversionMode() == LandAirMek.CONV_MODE_MEK ||

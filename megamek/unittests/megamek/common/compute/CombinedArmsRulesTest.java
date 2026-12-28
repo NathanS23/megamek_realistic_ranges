@@ -1,0 +1,708 @@
+/*
+ * Copyright (C) 2026 The MegaMek Team. All Rights Reserved.
+ *
+ * This file is part of MegaMek.
+ *
+ * MegaMek is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License (GPL),
+ * version 3 or (at your option) any later version,
+ * as published by the Free Software Foundation.
+ *
+ * MegaMek is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty
+ * of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * A copy of the GPL should have been included with this project;
+ * if not, see <https://www.gnu.org/licenses/>.
+ *
+ * NOTICE: The MegaMek organization is a non-profit group of volunteers
+ * creating free software for the BattleTech community.
+ *
+ * MechWarrior, BattleMech, `Mech and AeroTech are registered trademarks
+ * of The Topps Company, Inc. All Rights Reserved.
+ *
+ * Catalyst Game Labs and the Catalyst Game Labs logo are trademarks of
+ * InMediaRes Productions, LLC.
+ *
+ * MechWarrior Copyright Microsoft Corporation. MegaMek was created under
+ * Microsoft's "Game Content Usage Rules"
+ * <https://www.xbox.com/en-US/developers/rules> and it is not endorsed by or
+ * affiliated with Microsoft.
+ */
+package megamek.common.compute;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.Vector;
+
+import megamek.common.GameBoardTestCase;
+import megamek.common.Player;
+import megamek.common.Report;
+import megamek.common.ToHitData;
+import megamek.common.actions.WeaponAttackAction;
+import megamek.common.board.Coords;
+import megamek.common.enums.GamePhase;
+import megamek.common.enums.MoveStepType;
+import megamek.common.equipment.EquipmentType;
+import megamek.common.equipment.EquipmentTypeLookup;
+import megamek.common.equipment.WeaponMounted;
+import megamek.common.game.Game;
+import megamek.common.moves.MovePath;
+import megamek.common.net.packets.Packet;
+import megamek.common.options.OptionsConstants;
+import megamek.common.units.AeroSpaceFighter;
+import megamek.common.units.BipedMek;
+import megamek.common.units.ConvInfantry;
+import megamek.common.units.Crew;
+import megamek.common.units.CrewType;
+import megamek.common.units.Dropship;
+import megamek.common.units.Entity;
+import megamek.common.units.EntityMovementMode;
+import megamek.common.units.EntityMovementType;
+import megamek.common.units.Mek;
+import megamek.common.units.Tank;
+import megamek.common.units.VTOL;
+import megamek.common.weapons.handlers.FlamerHandler;
+import megamek.common.weapons.handlers.MGHandler;
+import megamek.common.weapons.handlers.WeaponHandler;
+import megamek.common.weapons.handlers.lrm.LRMHandler;
+import megamek.server.totalWarfare.TWDamageManager;
+import megamek.server.totalWarfare.TWGameManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+/** Tests the combined arms house rules, each with its game option on and off. */
+class CombinedArmsRulesTest extends GameBoardTestCase {
+
+    private static final int REPORT_STRAY_MISSILES = 3427;
+    private static final int REPORT_SPILLOVER = 6107;
+    private static final Coords ATTACKER_HEX = new Coords(3, 9);
+    private static final Coords TARGET_HEX = new Coords(3, 6);
+
+    static {
+        StringBuilder boardText = new StringBuilder("size 10 30\n");
+        for (int y = 1; y <= 30; y++) {
+            for (int x = 1; x <= 10; x++) {
+                boardText.append(String.format("hex %02d%02d 0 \"\" \"\"%n", x, y));
+            }
+        }
+        initializeBoard("COMBINED_ARMS_BOARD", boardText.append("end").toString());
+    }
+
+    private TWGameManager gameManager;
+    private Game game;
+
+    @BeforeAll
+    static void beforeAll() {
+        EquipmentType.initializeTypes();
+    }
+
+    @BeforeEach
+    void beforeEach() {
+        gameManager = Mockito.spy(new TWGameManager());
+        Mockito.doNothing().when(gameManager).send(any(Packet.class));
+        Mockito.doNothing().when(gameManager).entityUpdate(anyInt(), any(), anyBoolean(), any());
+        game = gameManager.getGame();
+        gameManager.setDamageManager(new TWDamageManager(gameManager, game));
+        game.setBoard(getBoard("COMBINED_ARMS_BOARD"));
+        for (int id = 0; id < 2; id++) {
+            Player player = new Player(id, "Player " + id);
+            player.setTeam(id + 1);
+            game.addPlayer(id, player);
+        }
+    }
+
+    private void enable(String... optionNames) {
+        for (String optionName : optionNames) {
+            game.getOptions().getOption(optionName).setValue(true);
+        }
+    }
+
+    private <T extends Entity> T deploy(T entity, int ownerId, Coords position) {
+        entity.setGame(game);
+        entity.setId(game.getNextEntityId());
+        entity.setChassis(entity.getClass().getSimpleName());
+        entity.setModel("" + entity.getId());
+        entity.setCrew(new Crew((entity instanceof ConvInfantry) ? CrewType.INFANTRY_CREW : CrewType.SINGLE));
+        entity.getCrew().setGunnery(0, 0);
+        entity.setOwner(game.getPlayer(ownerId));
+        game.addEntity(entity);
+        entity.setPosition(position);
+        entity.setDeployed(true);
+        return entity;
+    }
+
+    private BipedMek mek(int ownerId, Coords position) {
+        BipedMek mek = new BipedMek();
+        mek.setWeight(50);
+        mek.setOriginalWalkMP(4);
+        for (int location = 0; location < mek.locations(); location++) {
+            mek.initializeArmor(40, location);
+            mek.initializeInternal(20, location);
+            if (mek.hasRearArmor(location)) {
+                mek.initializeRearArmor(40, location);
+            }
+        }
+        return deploy(mek, ownerId, position);
+    }
+
+    private Tank tank(double weight, EntityMovementMode mode, int ownerId, Coords position) {
+        Tank tank = new Tank();
+        tank.setWeight(weight);
+        tank.setMovementMode(mode);
+        return deploy(tank, ownerId, position);
+    }
+
+    private ConvInfantry platoon(int ownerId, Coords position) {
+        ConvInfantry platoon = new ConvInfantry();
+        platoon.setMovementMode(EntityMovementMode.INF_LEG);
+        platoon.setSquadSize(7);
+        platoon.setSquadCount(1);
+        platoon.autoSetInternal();
+        return deploy(platoon, ownerId, position);
+    }
+
+    private static WeaponMounted addWeapon(Entity entity, String weaponName, String ammoName, int location)
+          throws Exception {
+        WeaponMounted weapon = (WeaponMounted) entity.addEquipment(EquipmentType.get(weaponName), location);
+        if (ammoName != null) {
+            weapon.setLinked(entity.addEquipment(EquipmentType.get(ammoName), location));
+        }
+        return weapon;
+    }
+
+    private static long countReports(Vector<Report> reports, int messageId) {
+        return reports.stream().filter(report -> report.messageId == messageId).count();
+    }
+
+    // region Ranges
+
+    @Test
+    void rangeModifiersAreFlattened() {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        assertArrayEquals(new int[] { 0, 2, 4, 6 }, rangeModifiers(mek));
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+
+        assertArrayEquals(new int[] { 0, 1, 2, 4 }, rangeModifiers(mek));
+    }
+
+    private static int[] rangeModifiers(Entity entity) {
+        return new int[] { entity.getShortRangeModifier(), entity.getMediumRangeModifier(),
+                           entity.getLongRangeModifier(), entity.getExtremeRangeModifier() };
+    }
+
+    @Test
+    void weaponRangesAreDoubledExceptMinimumRange() throws Exception {
+        WeaponMounted lrm = addWeapon(mek(0, ATTACKER_HEX), "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
+        assertArrayEquals(new int[] { 6, 7, 14, 21, 28 }, lrm.getType().getRanges(lrm));
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+
+        assertArrayEquals(new int[] { 6, 14, 28, 42, 56 }, lrm.getType().getRanges(lrm));
+    }
+
+    @Test
+    void toHitUsesTheDoubledAndFlattenedBracket() throws Exception {
+        BipedMek attacker = mek(0, new Coords(3, 25));
+        WeaponMounted laser = addWeapon(attacker, "ISMediumLaser", null, Mek.LOC_CENTER_TORSO);
+        // 10 hexes: out of range normally, in medium range when doubled
+        BipedMek target = mek(1, new Coords(3, 15));
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), target.getId(),
+              attacker.getEquipmentNum(laser));
+        assertTrue(attack.toHit(game).getValue() >= ToHitData.AUTOMATIC_FAIL, "out of range");
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        int standardToHit = attack.toHit(game).getValue();
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+
+        assertTrue(standardToHit < ToHitData.AUTOMATIC_FAIL);
+        assertEquals(standardToHit - 1, attack.toHit(game).getValue(), "medium range is +1 instead of +2");
+    }
+
+    @Test
+    void aircraftMissileRangeIsDoubledOnceAndOnlyWhileAirborne() throws Exception {
+        AeroSpaceFighter fighter = deploy(new AeroSpaceFighter(), 0, ATTACKER_HEX);
+        WeaponMounted srm = addWeapon(fighter, "ISSRM6", "IS Ammo SRM-6", AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted laser = addWeapon(fighter, "ISMediumLaser", null, AeroSpaceFighter.LOC_NOSE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE);
+
+        fighter.setAltitude(0);
+        assertEquals(1, CombinedArmsRules.weaponRangeMultiplier(srm));
+        fighter.setAltitude(5);
+        assertEquals(2, CombinedArmsRules.weaponRangeMultiplier(srm));
+        assertEquals(1, CombinedArmsRules.weaponRangeMultiplier(laser));
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        assertEquals(2, CombinedArmsRules.weaponRangeMultiplier(srm), "the two options do not stack");
+        assertEquals(2, CombinedArmsRules.weaponRangeMultiplier(laser));
+    }
+
+    @Test
+    void pointDefenseBayRangeIsDoubledInBothModes() throws Exception {
+        Dropship dropship = deploy(new Dropship(), 0, ATTACKER_HEX);
+        dropship.setAltitude(5);
+        WeaponMounted bay = addWeapon(dropship, EquipmentTypeLookup.POINT_DEFENSE_BAY, null, Dropship.LOC_NOSE);
+        bay.setMode("Point Defense");
+        assertEquals(1, bay.getType().getRanges(bay)[1]);
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+
+        assertEquals(2, bay.getType().getRanges(bay)[1]);
+        bay.setMode("Normal");
+        bay.newRound(1);
+        assertEquals("Normal", bay.curMode().getName());
+        assertEquals(12, bay.getType().getRanges(bay)[1]);
+        assertEquals(12, bay.getType().getATRanges(bay)[1], "the range used for attacks");
+        assertEquals(50, bay.getType().getATRanges(bay)[4]);
+    }
+
+    // endregion
+
+    // region Stacking
+
+    private boolean canEnter(Entity entering) {
+        return Compute.stackingViolation(game, entering, TARGET_HEX, null, false, true) == null;
+    }
+
+    @Test
+    void lightVehiclesCountHalfForStacking() {
+        Tank entering = tank(20, EntityMovementMode.WHEELED, 0, ATTACKER_HEX);
+        for (int i = 0; i < 3; i++) {
+            tank(20, EntityMovementMode.HOVER, 0, TARGET_HEX);
+        }
+        assertFalse(canEnter(entering));
+
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING);
+
+        assertTrue(canEnter(entering), "four light vehicles take the room of two units");
+        tank(20, EntityMovementMode.HOVER, 0, TARGET_HEX);
+        assertFalse(canEnter(entering), "a fifth light vehicle does not fit");
+    }
+
+    @Test
+    void heavierUnitsStillCountInFull() {
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING);
+        tank(26, EntityMovementMode.WHEELED, 0, TARGET_HEX);
+        Tank entering = tank(25, EntityMovementMode.WHEELED, 0, ATTACKER_HEX);
+        assertTrue(canEnter(entering));
+        tank(25, EntityMovementMode.WHEELED, 0, TARGET_HEX);
+        assertTrue(canEnter(entering), "1 + 0.5 + 0.5");
+        assertFalse(canEnter(tank(60, EntityMovementMode.TRACKED, 0, ATTACKER_HEX)), "1 + 0.5 + 1");
+    }
+
+    @Test
+    void infantryCountsAQuarterForStacking() {
+        ConvInfantry entering = platoon(0, ATTACKER_HEX);
+        platoon(0, TARGET_HEX);
+        platoon(0, TARGET_HEX);
+        assertFalse(canEnter(entering), "option is off");
+
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING);
+
+        for (int i = 0; i < 5; i++) {
+            platoon(0, TARGET_HEX);
+        }
+        assertTrue(canEnter(entering), "eight infantry units take the room of two units");
+        platoon(0, TARGET_HEX);
+        assertFalse(canEnter(entering), "a ninth infantry unit does not fit");
+    }
+
+    @Test
+    void infantryAndLightVehiclesShareTheRoom() {
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING);
+        for (int i = 0; i < 4; i++) {
+            platoon(0, TARGET_HEX);
+        }
+        tank(20, EntityMovementMode.WHEELED, 0, TARGET_HEX);
+        Tank entering = tank(20, EntityMovementMode.WHEELED, 0, ATTACKER_HEX);
+        assertTrue(canEnter(entering), "4 x 0.25 + 2 x 0.5");
+        tank(20, EntityMovementMode.WHEELED, 0, TARGET_HEX);
+        assertFalse(canEnter(entering), "4 x 0.25 + 3 x 0.5");
+    }
+
+    // endregion
+
+    // region Sensors
+
+    @Test
+    void ecmRangeIsDoubled() throws Exception {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        mek.addEquipment(EquipmentType.get("ISGuardianECMSuite"), Mek.LOC_CENTER_TORSO);
+        assertEquals(6, mek.getECMRange());
+
+        enable(OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE);
+
+        assertEquals(12, mek.getECMRange());
+    }
+
+    // endregion
+
+    // region VTOLs
+
+    private VTOL vtol() {
+        VTOL vtol = new VTOL();
+        vtol.setWeight(20);
+        vtol.setMovementMode(EntityMovementMode.VTOL);
+        vtol.setOriginalWalkMP(8);
+        for (int location = 0; location < vtol.locations(); location++) {
+            vtol.initializeArmor(5, location);
+            vtol.initializeInternal(2, location);
+        }
+        deploy(vtol, 0, new Coords(3, 28));
+        vtol.setElevation(5);
+        vtol.setFacing(0);
+        return vtol;
+    }
+
+    private MovePath fly(VTOL vtol, int hexes, MoveStepType... finalSteps) {
+        MovePath path = new MovePath(game, vtol);
+        for (int i = 0; i < hexes; i++) {
+            path.addStep(MoveStepType.FORWARDS);
+        }
+        for (MoveStepType step : finalSteps) {
+            path.addStep(step);
+        }
+        return path;
+    }
+
+    @Test
+    void vtolSprintsAtTwiceItsCruiseSpeedWithBothOptions() {
+        VTOL vtol = vtol();
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SPRINT);
+        assertFalse(fly(vtol, 16).isMoveLegal(), "needs the house rule");
+
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE);
+
+        assertEquals(16, vtol.getSprintMP());
+        MovePath path = fly(vtol, 16);
+        assertTrue(path.isMoveLegal());
+        assertEquals(EntityMovementType.MOVE_VTOL_SPRINT, path.getLastStepMovementType());
+        assertFalse(fly(vtol, 17).isMoveLegal());
+        assertEquals(EntityMovementType.MOVE_VTOL_RUN, fly(vtol, 12).getLastStepMovementType());
+
+        game.getOptions().getOption(OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SPRINT).setValue(false);
+        assertFalse(fly(vtol, 16).isMoveLegal(), "needs TacOps Sprinting");
+    }
+
+    @Test
+    void sprintingVtolChangesElevationByOneLevelAtMost() {
+        VTOL vtol = vtol();
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SPRINT,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE);
+
+        assertTrue(fly(vtol, 13, MoveStepType.UP).isMoveLegal());
+        assertFalse(fly(vtol, 13, MoveStepType.UP, MoveStepType.UP).isMoveLegal());
+        assertFalse(fly(vtol, 13, MoveStepType.UP, MoveStepType.DOWN).isMoveLegal());
+        assertTrue(fly(vtol, 8, MoveStepType.UP, MoveStepType.UP).isMoveLegal(), "no limit without sprinting");
+
+        MovePath climbFirst = new MovePath(game, vtol);
+        climbFirst.addStep(MoveStepType.UP);
+        climbFirst.addStep(MoveStepType.UP);
+        for (int i = 0; i < 13; i++) {
+            climbFirst.addStep(MoveStepType.FORWARDS);
+        }
+        assertFalse(climbFirst.isMoveLegal(), "climbing before the sprint counts too");
+    }
+
+    @Test
+    void sprintingVtolMustMakeATurnModeCheckForSharpTurns() {
+        VTOL vtol = vtol();
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SPRINT,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE);
+
+        assertFalse(vtol.usesTurnMode(EntityMovementType.MOVE_VTOL_RUN));
+        assertTrue(vtol.usesTurnMode(EntityMovementType.MOVE_VTOL_SPRINT));
+        assertEquals(ToHitData.CHECK_FALSE,
+              vtol.checkTurnModeFailure(EntityMovementType.MOVE_VTOL_SPRINT, 3, 15, TARGET_HEX).getValue());
+        assertTrue(vtol.checkTurnModeFailure(EntityMovementType.MOVE_VTOL_SPRINT, 1, 15, TARGET_HEX).getValue()
+              != ToHitData.CHECK_FALSE);
+    }
+
+    @Test
+    void vtolCanEvadeInFlight() {
+        VTOL vtol = vtol();
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_EVADE,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE);
+
+        MovePath path = fly(vtol, 5, MoveStepType.EVADE);
+
+        assertTrue(path.isMoveLegal());
+        assertEquals(EntityMovementType.MOVE_VTOL_RUN, path.getLastStepMovementType());
+        assertTrue(path.getLastStep().isEvading());
+    }
+
+    // endregion
+
+    // region Infantry damage spillover
+
+    private Vector<Report> fire(Entity attacker, WeaponMounted weapon, Entity target, int damage) throws Exception {
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), target.getId(),
+              attacker.getEquipmentNum(weapon));
+        ToHitData toHit = new ToHitData(2, "test");
+        WeaponHandler handler = weapon.getType().getInternalName().contains("Flamer")
+              ? new FlamerHandler(toHit, attack, game, gameManager) {
+                  @Override
+                  protected int calcDamagePerHit() {
+                      return damage;
+                  }
+              }
+              : new MGHandler(toHit, attack, game, gameManager) {
+                  @Override
+                  protected int calcDamagePerHit() {
+                      nDamPerHit = damage;
+                      return damage;
+                  }
+              };
+        Vector<Report> reports = new Vector<>();
+        handler.handle(GamePhase.FIRING, reports);
+        return reports;
+    }
+
+    private static int troopers(ConvInfantry platoon) {
+        return Math.max(0, platoon.getInternal(ConvInfantry.LOC_INFANTRY));
+    }
+
+    @Test
+    void machineGunDamageSpillsOverUntilItIsUsedUp() throws Exception {
+        BipedMek attacker = mek(0, ATTACKER_HEX);
+        WeaponMounted machineGun = addWeapon(attacker, "ISMachine Gun", "IS Ammo MG - Full", Mek.LOC_LEFT_ARM);
+        ConvInfantry first = platoon(1, TARGET_HEX);
+        ConvInfantry second = platoon(1, TARGET_HEX);
+        ConvInfantry third = platoon(1, TARGET_HEX);
+        ConvInfantry elsewhere = platoon(1, TARGET_HEX.translated(0));
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+
+        // 8 points are 16 in the open: 7 kill the first squad, 7 the second and 2 troopers of the third
+        Vector<Report> reports = fire(attacker, machineGun, first, 8);
+
+        assertEquals(2, countReports(reports, REPORT_SPILLOVER));
+        assertTrue(first.isDoomed());
+        assertEquals(7 * 4 - 16, troopers(first) + troopers(second) + troopers(third) + 7,
+              "open terrain doubles the damage only once");
+        assertEquals(7, troopers(elsewhere));
+    }
+
+    @Test
+    void flamerDamageSpillsOverOnlyWithTheOption() throws Exception {
+        BipedMek attacker = mek(0, ATTACKER_HEX);
+        WeaponMounted flamer = addWeapon(attacker, "ISFlamer", null, Mek.LOC_LEFT_ARM);
+        ConvInfantry first = platoon(1, TARGET_HEX);
+        ConvInfantry second = platoon(1, TARGET_HEX);
+
+        assertEquals(0, countReports(fire(attacker, flamer, first, 5), REPORT_SPILLOVER));
+        assertTrue(first.isDoomed());
+        assertEquals(7, troopers(second));
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        ConvInfantry third = platoon(1, TARGET_HEX.translated(3));
+        ConvInfantry fourth = platoon(1, TARGET_HEX.translated(3));
+        assertEquals(1, countReports(fire(attacker, flamer, third, 5), REPORT_SPILLOVER));
+        assertTrue(troopers(fourth) < 7);
+    }
+
+    @Test
+    void spilloverSparesFriendsUnlessFriendlyFireIsOn() throws Exception {
+        BipedMek attacker = mek(0, ATTACKER_HEX);
+        WeaponMounted flamer = addWeapon(attacker, "ISFlamer", null, Mek.LOC_LEFT_ARM);
+        game.getOptions().getOption(OptionsConstants.BASE_FRIENDLY_FIRE).setValue(false);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        ConvInfantry friend = platoon(0, TARGET_HEX);
+
+        fire(attacker, flamer, platoon(1, TARGET_HEX), 5);
+        assertEquals(7, troopers(friend));
+
+        enable(OptionsConstants.BASE_FRIENDLY_FIRE);
+        fire(attacker, flamer, platoon(1, TARGET_HEX), 5);
+        assertTrue(troopers(friend) < 7);
+    }
+
+    // endregion
+
+    // region Stray missiles
+
+    private static int damageTaken(BipedMek mek) {
+        return mek.getTotalOArmor() - mek.getTotalArmor();
+    }
+
+    private Vector<Report> fireLrm(BipedMek attacker, WeaponMounted lrm, Entity target, int toHit) throws Exception {
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), target.getId(),
+              attacker.getEquipmentNum(lrm));
+        LRMHandler handler = new LRMHandler(new ToHitData(toHit, "test"), attack, game, gameManager);
+        Vector<Report> reports = new Vector<>();
+        handler.handle(GamePhase.FIRING, reports);
+        return reports;
+    }
+
+    @Test
+    void missedMissilesAttackTheOtherUnitsInTheHex() throws Exception {
+        BipedMek attacker = mek(0, ATTACKER_HEX);
+        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
+        BipedMek target = mek(1, TARGET_HEX);
+        BipedMek bystander = mek(1, TARGET_HEX);
+        BipedMek elsewhere = mek(1, TARGET_HEX.translated(0));
+
+        assertEquals(0, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES), "option is off");
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
+        attacker.heatBuildup = 0;
+        int shotsBefore = lrm.getLinked().getBaseShotsLeft();
+
+        assertEquals(1, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES));
+        assertEquals(shotsBefore - 1, lrm.getLinked().getBaseShotsLeft(), "stray missiles use no extra ammo");
+        assertEquals(6, attacker.heatBuildup, "stray missiles cause no extra heat");
+        assertTrue(lrm.isUsedThisRound());
+
+        for (int i = 0; (i < 200) && (damageTaken(bystander) == 0); i++) {
+            lrm.getLinked().setShotsLeft(6);
+            fireLrm(attacker, lrm, target, 13);
+        }
+        assertTrue(damageTaken(bystander) > 0, "stray missiles can hit the other unit");
+        assertTrue(damageTaken(bystander) <= 20, "no more missiles hit than were fired");
+        assertEquals(0, damageTaken(target));
+        assertEquals(0, damageTaken(elsewhere));
+    }
+
+    @Test
+    void strayMissilesAttackEachOtherUnitOnceInRandomOrder() throws Exception {
+        BipedMek attacker = mek(0, ATTACKER_HEX);
+        // Every stray attack misses, so the missiles are never used up
+        attacker.getCrew().setGunnery(13, 0);
+        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
+        BipedMek target = mek(1, TARGET_HEX);
+        Set<Integer> bystanders = Set.of(mek(1, TARGET_HEX).getId(), mek(1, TARGET_HEX).getId(),
+              mek(1, TARGET_HEX).getId());
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
+
+        Set<Integer> firstTargets = new HashSet<>();
+        for (int i = 0; i < 100; i++) {
+            lrm.getLinked().setShotsLeft(6);
+            Vector<Report> reports = fireLrm(attacker, lrm, target, 13);
+            assertEquals(3, countReports(reports, REPORT_STRAY_MISSILES));
+            List<Integer> attacked = new ArrayList<>();
+            boolean isStray = false;
+            for (Report report : reports) {
+                isStray |= report.messageId == REPORT_STRAY_MISSILES;
+                for (int id : bystanders) {
+                    if (isStray && report.text().matches("(?s).*BipedMek " + id + "\\b.*")) {
+                        attacked.add(id);
+                    }
+                }
+            }
+            assertEquals(3, attacked.size(), "each unit is attacked once: " + attacked);
+            assertEquals(bystanders, new HashSet<>(attacked));
+            firstTargets.add(attacked.get(0));
+        }
+        assertEquals(bystanders, firstTargets, "any of the units can be attacked first");
+    }
+
+    @Test
+    void onlyMissilesThatMissedGoOnAfterAHit() throws Exception {
+        BipedMek attacker = mek(0, ATTACKER_HEX);
+        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
+
+        for (int i = 0; i < 30; i++) {
+            BipedMek target = mek(1, TARGET_HEX);
+            BipedMek bystander = mek(1, TARGET_HEX);
+            lrm.getLinked().setShotsLeft(6);
+
+            Vector<Report> reports = fireLrm(attacker, lrm, target, 2);
+
+            int hits = damageTaken(target);
+            assertTrue(hits > 0);
+            assertEquals((hits == 20) ? 0 : 1, countReports(reports, REPORT_STRAY_MISSILES));
+            assertTrue((hits + damageTaken(bystander)) <= 20, "no more missiles hit than were fired");
+            target.setPosition(null);
+            bystander.setPosition(null);
+        }
+    }
+
+    @Test
+    void strayMissilesSpareFriendsUnlessFriendlyFireIsOn() throws Exception {
+        BipedMek attacker = mek(0, ATTACKER_HEX);
+        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
+        BipedMek target = mek(1, TARGET_HEX);
+        mek(0, TARGET_HEX);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
+        game.getOptions().getOption(OptionsConstants.BASE_FRIENDLY_FIRE).setValue(false);
+        assertEquals(0, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES));
+
+        enable(OptionsConstants.BASE_FRIENDLY_FIRE);
+        assertEquals(1, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES));
+    }
+
+    // endregion
+
+    // region Battle Value
+
+    private double offensiveMultiplier(String weaponName) throws Exception {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        WeaponMounted weapon = addWeapon(mek, weaponName, null, Mek.LOC_CENTER_TORSO);
+        return CombinedArmsRules.weaponBattleValueMultiplier(mek, weapon.getType());
+    }
+
+    @Test
+    void weaponMultipliersFollowTheBaseLongRange() throws Exception {
+        assertEquals(1, offensiveMultiplier("ISLRM20"));
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+        assertEquals(1.05, offensiveMultiplier("ISMediumLaser"), 1e-9);
+        assertEquals(1.15, offensiveMultiplier("ISLargeLaser"), 1e-9);
+        assertEquals(1.25, offensiveMultiplier("ISLRM20"), 1e-9);
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        assertEquals(1.05 * 1.1, offensiveMultiplier("ISMediumLaser"), 1e-9);
+        assertEquals(1.15 * 1.2, offensiveMultiplier("ISLargeLaser"), 1e-9);
+        assertEquals(1.5, offensiveMultiplier("ISLRM20"), 1e-9);
+    }
+
+    @Test
+    void unitBattleValueRisesWithTheRangeRulesOnly() throws Exception {
+        Tank tank = tank(50, EntityMovementMode.TRACKED, 0, ATTACKER_HEX);
+        tank.setOriginalWalkMP(4);
+        int unarmedBV = tank.calculateBattleValue();
+        addWeapon(tank, "ISLRM20", null, Tank.LOC_FRONT);
+        int standardBV = tank.calculateBattleValue();
+
+        enable(OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING);
+        assertEquals(standardBV, tank.calculateBattleValue());
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        double weaponBV = standardBV - unarmedBV;
+        assertTrue(weaponBV > 0);
+        assertEquals(unarmedBV + (weaponBV * 1.5), tank.calculateBattleValue(), 1.5);
+    }
+
+    @Test
+    void aircraftMissileOptionRaisesOnlyAircraftMissileValue() throws Exception {
+        AeroSpaceFighter fighter = deploy(new AeroSpaceFighter(), 0, ATTACKER_HEX);
+        WeaponMounted lrm = addWeapon(fighter, "ISLRM20", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted laser = addWeapon(fighter, "ISLargeLaser", null, AeroSpaceFighter.LOC_NOSE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE);
+
+        assertEquals(1.2, CombinedArmsRules.weaponBattleValueMultiplier(fighter, lrm.getType()), 1e-9);
+        assertEquals(1, CombinedArmsRules.weaponBattleValueMultiplier(fighter, laser.getType()), 1e-9);
+        assertEquals(1, offensiveMultiplier("ISLRM20"), 1e-9);
+    }
+
+    // endregion
+}

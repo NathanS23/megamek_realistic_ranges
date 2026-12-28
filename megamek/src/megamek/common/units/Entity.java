@@ -69,6 +69,7 @@ import megamek.common.board.Board;
 import megamek.common.board.BoardLocation;
 import megamek.common.board.BoardType;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.ComputeECM;
@@ -6854,6 +6855,7 @@ public abstract class Entity extends TurnOrdered
                     if (type.hasFlag(MiscType.F_ANGEL_ECM) && (this instanceof BattleArmor)) {
                         toReturn = 2;
                     }
+                    toReturn = CombinedArmsRules.sensorRange(this, toReturn);
                     PlanetaryConditions conditions = game.getPlanetaryConditions();
                     if (conditions.getEMI().isEMI()) {
                         return toReturn * 2;
@@ -6924,6 +6926,10 @@ public abstract class Entity extends TurnOrdered
      * <code>Entity.NONE</code> if no BAP is active.
      */
     public int getBAPRange() {
+        return CombinedArmsRules.sensorRange(this, getBaseBAPRange());
+    }
+
+    private int getBaseBAPRange() {
         if (!canUseActiveProbe()) {
             return Entity.NONE;
         }
@@ -9212,8 +9218,10 @@ public abstract class Entity extends TurnOrdered
     public PilotingRollData checkUsingOverdrive(EntityMovementType overallMoveType) {
         PilotingRollData roll = getBasePilotingRoll(overallMoveType);
 
+        // The house rule lets VTOLs sprint like Meks do, without a check
         if ((overallMoveType == EntityMovementType.MOVE_SPRINT ||
              overallMoveType == EntityMovementType.MOVE_VTOL_SPRINT) &&
+            !CombinedArmsRules.canVTOLSprint(this) &&
             (this instanceof Tank ||
              (this instanceof QuadVee && getConversionMode() == QuadVee.CONV_MODE_VEHICLE))) {
             roll.append(new PilotingRollData(getId(), 0, "using overdrive"));
@@ -9909,6 +9917,19 @@ public abstract class Entity extends TurnOrdered
     }
 
     /**
+     * Whether turning too sharply requires a driving check with this type of movement. A VTOL that sprints under the
+     * house rule is bound to its turn mode even if that is not used for vehicles in general.
+     *
+     * @param movementType the type of movement used this turn
+     *
+     * @return {@code true} if this unit must satisfy its turn mode
+     */
+    public boolean usesTurnMode(EntityMovementType movementType) {
+        return usesTurnMode()
+               || ((movementType == EntityMovementType.MOVE_VTOL_SPRINT) && CombinedArmsRules.canVTOLSprint(this));
+    }
+
+    /**
      * If using advanced vehicle ground movement, checks whether the unit is required to make a driving roll for
      * turning, and if so whether it succeeds.
      *
@@ -9927,7 +9948,7 @@ public abstract class Entity extends TurnOrdered
 
         PilotingRollData roll = getBasePilotingRoll(overallMoveType);
         // Turn mode
-        if (!usesTurnMode()) {
+        if (!usesTurnMode(overallMoveType)) {
             roll.addModifier(TargetRoll.CHECK_FALSE, "Check false: unit does not use turn modes.");
             return roll;
         }
@@ -12764,6 +12785,8 @@ public abstract class Entity extends TurnOrdered
         if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_EXTREME)) {
             mod = 6;
         }
+        // Range Master swaps the modifiers of two brackets, so this follows the flattened values too
+        mod = CombinedArmsRules.rangeModifier(this, mod);
         if (hasAbility(OptionsConstants.GUNNERY_SNIPER) && (mod > 0)) {
             mod = mod / 2;
         }
@@ -12779,7 +12802,7 @@ public abstract class Entity extends TurnOrdered
     }
 
     public int getMediumRangeModifier() {
-        int mod = 2;
+        int mod = CombinedArmsRules.rangeModifier(this, 2);
         if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_MEDIUM)) {
             mod = 0;
         }
@@ -12796,7 +12819,7 @@ public abstract class Entity extends TurnOrdered
     }
 
     public int getLongRangeModifier() {
-        int mod = 4;
+        int mod = CombinedArmsRules.rangeModifier(this, 4);
         if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_LONG)) {
             mod = 0;
         }
@@ -12837,7 +12860,7 @@ public abstract class Entity extends TurnOrdered
     }
 
     public int getExtremeRangeModifier() {
-        int mod = 6;
+        int mod = CombinedArmsRules.rangeModifier(this, 6);
         if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_EXTREME)) {
             mod = 0;
         }
@@ -17770,6 +17793,7 @@ public abstract class Entity extends TurnOrdered
                          type.getExtremeRange() :
                          type.getLongRange());
             }
+            range *= CombinedArmsRules.weaponRangeMultiplier(weapon);
 
             if (range > maxRange) {
                 maxRange = range;

@@ -80,6 +80,9 @@ public final class Version implements Comparable<Version>, Serializable {
     /** Key of the optional revision entry in {@code Version.properties}. Absent for ordinary releases. */
     private static final String REVISION_BUNDLE_KEY = "revision";
 
+    /** Key of the fork name in {@code Version.properties}, which keeps this build apart from official ones. */
+    private static final String FORK_BUNDLE_KEY = "fork";
+
     /**
      * Key of the release channel entry in {@code Version.properties}. Only suite release builds carry it; development
      * builds leave it out.
@@ -173,6 +176,14 @@ public final class Version implements Comparable<Version>, Serializable {
             EXTRA_VERSION_INFORMATION_BUNDLE = ResourceBundle.getBundle("extraVersion");
         } catch (Exception ignored) {
         }
+
+        // Set this right away rather than when it is first read: the version is sent to servers as it is, and one
+        // without the fork name would pass for an official build.
+        final String fork = readOptionalEntryFromBundle(FORK_BUNDLE_KEY);
+        if (fork != null) {
+            final String buildInformation = getExtra();
+            setExtra(buildInformation.isEmpty() ? fork : fork + "-" + buildInformation);
+        }
     }
 
     /**
@@ -225,6 +236,8 @@ public final class Version implements Comparable<Version>, Serializable {
         // running build rather than the version being constructed here. Clear it so that, on a point release,
         // an explicitly built version is not silently promoted to that release's revision.
         setRevision(NO_REVISION);
+        // The same goes for the fork name.
+        setExtra(null);
     }
 
     /**
@@ -239,8 +252,9 @@ public final class Version implements Comparable<Version>, Serializable {
         setMajor(MathUtility.parseInt(major, 0));
         setMinor(MathUtility.parseInt(minor, 50));
         setPatch(MathUtility.parseInt(patch, 5));
-        // See the note in the (int, int, int) constructor above.
+        // See the notes in the (int, int, int) constructor above.
         setRevision(NO_REVISION);
+        setExtra(null);
     }
 
     /**

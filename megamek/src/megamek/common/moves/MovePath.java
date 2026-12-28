@@ -402,7 +402,7 @@ public class MovePath implements Cloneable,
         // so the StepSprite will show danger. Hiding the previous step instead would
         // make turning costs
         // show in the turning hex for units tracking turn mode, unlike other units.
-        if (entity.usesTurnMode() && (getMpUsed() > 5)) {
+        if (entity.usesTurnMode(getLastStepMovementType()) && (getMpUsed() > 5)) {
             int turnMode = getMpUsed() / 5;
             int nStraight = 0;
             MoveStep prevStep = steps.getFirst();

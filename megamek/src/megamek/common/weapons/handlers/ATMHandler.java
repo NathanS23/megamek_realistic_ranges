@@ -134,7 +134,7 @@ public class ATMHandler extends MissileWeaponHandler {
     protected int calcAttackValue() {
         int av = 0;
         int counterAV;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(), true, false);
+        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
         AmmoType ammoType = ammo.getType();
         if (ammoType.getMunitionType().contains(AmmoType.Munitions.M_HIGH_EXPLOSIVE)) {
             if (range == WeaponType.RANGE_SHORT) {

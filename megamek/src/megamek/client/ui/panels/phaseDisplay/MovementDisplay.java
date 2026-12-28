@@ -4178,7 +4178,8 @@ public class MovementDisplay extends ActionPhaseDisplay {
         }
 
         setEvadeEnabled((cmd.getLastStepMovementType() != EntityMovementType.MOVE_JUMP) &&
-                        (cmd.getLastStepMovementType() != EntityMovementType.MOVE_SPRINT));
+                        (cmd.getLastStepMovementType() != EntityMovementType.MOVE_SPRINT) &&
+                        (cmd.getLastStepMovementType() != EntityMovementType.MOVE_VTOL_SPRINT));
     }
 
     private void updateBootleggerButton() {

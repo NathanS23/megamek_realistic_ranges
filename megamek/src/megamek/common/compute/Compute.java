@@ -607,7 +607,11 @@ public class Compute {
         boolean isDropship = entering instanceof Dropship;
         boolean isInfantry = entering instanceof Infantry;
         Entity firstEntity = transport;
-        int totalUnits = 1;
+        // Counted in quarter units, as light vehicles and infantry may take up less room than other units (house rules)
+        int maximumTotalWeight = 4 * CombinedArmsRules.FULL_STACKING_WEIGHT;
+        int maximumFriendlyWeight = 2 * CombinedArmsRules.FULL_STACKING_WEIGHT;
+        int totalWeight = CombinedArmsRules.stackingWeight(entering);
+        int friendlyWeight = totalWeight + ((transport == null) ? 0 : CombinedArmsRules.stackingWeight(transport));
         Vector<Coords> positions = new Vector<>();
         positions.add(dest);
         if (isDropship) {
@@ -648,7 +652,7 @@ public class Compute {
                 }
                 // a train of three or more units takes up the room of two units when entering a hex
                 if (towedUnits.size() > 1) {
-                    totalUnits++;
+                    totalWeight += CombinedArmsRules.FULL_STACKING_WEIGHT;
                 }
             }
 
@@ -727,22 +731,24 @@ public class Compute {
                         return inHex;
                     }
 
-                    totalUnits++;
+                    int inHexWeight = CombinedArmsRules.stackingWeight(inHex);
+                    totalWeight += inHexWeight;
                     // If the new one is the most
-                    if (totalUnits > 4) {
+                    if (totalWeight > maximumTotalWeight) {
                         // Arbitrarily return this one, because we can, and it's
                         // simpler.
                         return inHex;
                     }
 
-                    // Otherwise, if there are two present entities controlled
-                    // by this player, returns a random one of the two.
+                    // Otherwise, if the entities controlled by this player are too many together with the entering
+                    // one, returns a random one of the first and the last.
                     // Somewhat arbitrary, but how else should we resolve it?
                     if (!inHex.getOwner().isEnemyOf(entering.getOwner())) {
-                        if (firstEntity == null) {
+                        friendlyWeight += inHexWeight;
+                        if (friendlyWeight > maximumFriendlyWeight) {
+                            return ((firstEntity != null) && (Compute.d6() > 3)) ? firstEntity : inHex;
+                        } else if (firstEntity == null) {
                             firstEntity = inHex;
-                        } else {
-                            return Compute.d6() > 3 ? firstEntity : inHex;
                         }
                     }
                 }
@@ -1477,6 +1483,7 @@ public class Compute {
             weaponRanges[RangeType.RANGE_MEDIUM] = 2;
             weaponRanges[RangeType.RANGE_LONG] = 3;
             weaponRanges[RangeType.RANGE_EXTREME] = 4;
+            weaponRanges = CombinedArmsRules.scaleRanges(weapon, weaponRanges);
         }
 
         //
@@ -1528,7 +1535,7 @@ public class Compute {
         if ((targetUnderwater || (weaponType.getAmmoType() != null && weaponType.getAmmoType().isTorpedo()))
               && (attackingEntity.getUnitType() == UnitType.NAVAL)) {
             weaponUnderwater = true;
-            weaponRanges = weaponType.getWRanges();
+            weaponRanges = weaponType.getWRanges(weapon);
         }
 
         // allow ice to be cleared from below
@@ -1538,7 +1545,7 @@ public class Compute {
         }
 
         if (weaponUnderwater) {
-            weaponRanges = weaponType.getWRanges();
+            weaponRanges = weaponType.getWRanges(weapon);
             useLOSRange &= Game.rulesManager.getRulesUnderwater().allowsLosRange(weaponType);
             boolean MPM = false;
             if ((weaponType.getAmmoType() == AmmoTypeEnum.SRM)
@@ -1587,7 +1594,7 @@ public class Compute {
         // if Aero then adjust to standard ranges
         if (attackingEntity.isAero() && (attackingEntity.isAirborne()
               || (attackingEntity.usesWeaponBays() && game.isOnGroundMap(attackingEntity)))) {
-            weaponRanges = weaponType.getATRanges();
+            weaponRanges = weaponType.getATRanges(weapon);
         }
         // And if you're using bearings-only capital missiles, update the extreme range
         if (weapon.isInBearingsOnlyMode()) {
@@ -1620,7 +1627,8 @@ public class Compute {
                 range = RangeType.RANGE_OUT;
             }
 
-            int longRange = weaponType.getRanges(weapon)[RangeType.RANGE_LONG];
+            // These limits are about the type of weapon, so they use its normal range
+            int longRange = weaponType.getBaseRanges(weapon, weapon.getLinked())[RangeType.RANGE_LONG];
             // No Missiles or Direct Fire Ballistics with range < 13
             if (weaponType.hasFlag(WeaponType.F_MISSILE) || (weaponType.hasFlag(WeaponType.F_DIRECT_FIRE)
                   && weaponType.hasFlag(WeaponType.F_BALLISTIC))) {
@@ -1796,12 +1804,15 @@ public class Compute {
         // calculation
         // to figure out range, so overwrite whatever we have at this point
         if (isWeaponInfantry) {
-            mods = Compute.getInfantryRangeMods(min(distance, c3dist),
+            int infantryDistance = CombinedArmsRules.toBaseRange(weapon, min(distance, c3dist));
+            InfantryWeapon secondaryWeapon =
+                  (attackingEntity instanceof ConvInfantry infantry) ? infantry.getSecondaryWeapon() : null;
+            InfantryWeapon disposableWeapon =
+                  (attackingEntity instanceof ConvInfantry infantry) ? infantry.getDisposableWeapon() : null;
+            mods = Compute.getInfantryRangeMods(infantryDistance,
                   (InfantryWeapon) weaponType,
-                  (attackingEntity instanceof ConvInfantry infantry) ? infantry.getSecondaryWeapon() :
-                        null,
-                  (attackingEntity instanceof ConvInfantry infantry) ? infantry.getDisposableWeapon() :
-                        null,
+                  secondaryWeapon,
+                  disposableWeapon,
                   weaponUnderwater);
 
             int rangeModifier = mods.getValue();
@@ -1815,6 +1826,16 @@ public class Compute {
                 usingRange = RangeType.RANGE_LONG;
             } else {
                 usingRange = RangeType.RANGE_EXTREME;
+            }
+
+            // The bracket above comes from the standard modifiers, so only flatten them now
+            if (CombinedArmsRules.usesFlatRangeModifiers(attackingEntity)) {
+                mods = Compute.getInfantryRangeMods(infantryDistance,
+                      (InfantryWeapon) weaponType,
+                      secondaryWeapon,
+                      disposableWeapon,
+                      weaponUnderwater,
+                      true);
             }
         }
 
@@ -1842,6 +1863,25 @@ public class Compute {
      */
     public static ToHitData getInfantryRangeMods(int distance, InfantryWeapon primaryWeapon,
           InfantryWeapon secondaryWeapon, @Nullable InfantryWeapon disposableWeapon, boolean underwater) {
+        return getInfantryRangeMods(distance, primaryWeapon, secondaryWeapon, disposableWeapon, underwater, false);
+    }
+
+    /**
+     * Calculate the range modifiers for a conventional infantry attack, optionally with the flattened range modifiers
+     * house rule.
+     *
+     * @param distance           range to target
+     * @param primaryWeapon      the weapon used to calculate range
+     * @param secondaryWeapon    the secondary weapon, if any
+     * @param disposableWeapon   the disposable weapon, if any
+     * @param underwater         {@code true} to halve the range, rounded down
+     * @param flatRangeModifiers {@code true} to flatten the range modifiers
+     *
+     * @return all modifiers for range
+     */
+    public static ToHitData getInfantryRangeMods(int distance, InfantryWeapon primaryWeapon,
+          @Nullable InfantryWeapon secondaryWeapon, @Nullable InfantryWeapon disposableWeapon, boolean underwater,
+          boolean flatRangeModifiers) {
         ToHitData mods = new ToHitData();
         int range = primaryWeapon.getInfantryRange();
         if (underwater) {
@@ -1987,6 +2027,9 @@ public class Compute {
         // TODO: we need to adjust for stealth modifiers for Chameleon LPS but we don't have range brackets
         // http://bg.battletech.com/forums/index.php/topic,27433.new.html#new
 
+        if (flatRangeModifiers) {
+            mod = CombinedArmsRules.flattenRangeModifier(mod);
+        }
         if (mod != 0) {
             mods.addModifier(mod, "infantry range");
         }
@@ -2378,7 +2421,7 @@ public class Compute {
                 WeaponType weaponType = ((WeaponType) mounted.getType());
                 if (weaponType.hasFlag(WeaponType.F_TAG)) {
                     tag = mounted;
-                    range = weaponType.getLongRange();
+                    range = weaponType.getRanges(mounted)[RangeType.RANGE_LONG];
                     break;
                 }
             }
@@ -3921,7 +3964,8 @@ public class Compute {
 
             // * HAGs modify their cluster hits for range.
             if (target != null && wt instanceof HAGWeapon) {
-                int distance = attacker.getPosition().distance(target.getPosition());
+                int distance = CombinedArmsRules.toBaseRange(weapon,
+                      attacker.getPosition().distance(target.getPosition()));
                 if (distance <= wt.getShortRange()) {
                     fHits *= 1.2f;
                 } else if (distance > wt.getMediumRange()) {
@@ -3946,13 +3990,14 @@ public class Compute {
                 // Damage may vary by range for some weapons, so let's see how far
                 // away we actually are and then set the damage accordingly.
                 int rangeToTarget = attacker.getPosition().distance(target.getPosition());
+                int baseRangeToTarget = CombinedArmsRules.toBaseRange(weapon, rangeToTarget);
 
                 // Convert AV to fDamage for bay weapons, fighters, etc
                 if (attacker.usesWeaponBays()) {
                     // Capital weapons have their own range scale. Capital missiles get higher priority than standard
                     // missiles: damage plus a bonus for the critical hit threat they represent
                     double threat = wt.isCapital() ? 12 : 1;
-                    int range = RangeType.rangeBracket(rangeToTarget, wt.getATRanges(), true, false);
+                    int range = RangeType.rangeBracket(rangeToTarget, wt.getATRanges(weapon), true, false);
                     double av = 0;
                     for (WeaponMounted bayW : weapon.getBayWeapons()) {
                         av += bayW.getAttackValue(range);
@@ -3967,25 +4012,25 @@ public class Compute {
                     }
                     // Range scale can differ from damage scale, e.g. bomb missiles use capital brackets
                     if (wt.usesCapitalRangeBrackets()) {
-                        if (rangeToTarget > 50) {
+                        if (baseRangeToTarget > 50) {
                             av = 0;
-                        } else if (rangeToTarget > 40) {
+                        } else if (baseRangeToTarget > 40) {
                             av += (wt.getExtAV() * weapon.getNWeapons());
-                        } else if (rangeToTarget > 25) {
+                        } else if (baseRangeToTarget > 25) {
                             av += (wt.getLongAV() * weapon.getNWeapons());
-                        } else if (rangeToTarget > 12) {
+                        } else if (baseRangeToTarget > 12) {
                             av += (wt.getMedAV() * weapon.getNWeapons());
                         } else {
                             av += (wt.getShortAV() * weapon.getNWeapons());
                         }
                     } else {
-                        if (rangeToTarget > 25) {
+                        if (baseRangeToTarget > 25) {
                             av = 0;
-                        } else if (rangeToTarget > 20) {
+                        } else if (baseRangeToTarget > 20) {
                             av += (wt.getExtAV() * weapon.getNWeapons());
-                        } else if (rangeToTarget > 12) {
+                        } else if (baseRangeToTarget > 12) {
                             av += (wt.getLongAV() * weapon.getNWeapons());
-                        } else if (rangeToTarget > 6) {
+                        } else if (baseRangeToTarget > 6) {
                             av += (wt.getMedAV() * weapon.getNWeapons());
                         } else {
                             av += (wt.getShortAV() * weapon.getNWeapons());
@@ -4000,7 +4045,7 @@ public class Compute {
                     // This is for arrow IV AMS threat processing
                     fDamage = (float) wt.getRackSize();
                 } else {
-                    fDamage = wt.getDamage(rangeToTarget);
+                    fDamage = wt.getDamage(baseRangeToTarget);
                 }
             }
 
@@ -5452,10 +5497,14 @@ public class Compute {
         }
 
         // now get the range
-        int range = sensor.getRangeByBracket();
+        int range = CombinedArmsRules.sensorRange(ae, sensor.getRangeByBracket());
 
         // adjust the range based on LOS and planetary conditions
         range = sensor.adjustRange(range, game, los);
+        // adjustRange replaces the range of this sensor on the ground, so the replacement has to be doubled as well
+        if ((sensor.type() == Sensor.TYPE_SPACECRAFT_RADAR) && (range == Sensor.LC_RADAR_GROUND_RANGE)) {
+            range = CombinedArmsRules.sensorRange(ae, range);
+        }
 
         // If we're an airborne aero, sensor range is limited to within a few hexes of
         // the flight line against ground targets
@@ -5472,7 +5521,7 @@ public class Compute {
                 // Basic sensor range listed in errata
                 range = 1;
             }
-            return range;
+            return CombinedArmsRules.sensorRange(ae, range);
         }
 
         // now adjust for anything about the target entity (size, heat, etc.)
@@ -5552,6 +5601,8 @@ public class Compute {
             }
         }
 
+        range = CombinedArmsRules.sensorRange(e, range);
+        groundRange = CombinedArmsRules.sensorRange(e, groundRange);
         int maxSensorRange = bracket * range;
         int minSensorRange = max((bracket - 1) * range, 0);
         int maxGroundSensorRange = bracket * groundRange;

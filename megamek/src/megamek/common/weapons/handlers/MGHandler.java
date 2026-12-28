@@ -70,6 +70,11 @@ public class MGHandler extends AmmoWeaponHandler {
         damageType = DamageType.ANTI_INFANTRY;
     }
 
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
     /*
      * (non-Javadoc)
      *

@@ -37,6 +37,7 @@ import megamek.common.Messages;
 import megamek.common.battlefieldSupport.BFSAssetType;
 import megamek.common.battlefieldSupport.BFSSpecialType;
 import megamek.common.battlefieldSupport.BattlefieldSupportAsset;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.ComputeECM;
 import megamek.common.equipment.EquipmentActivation;
 import megamek.common.equipment.MiscMounted;
@@ -80,7 +81,8 @@ public class CoreRulesScanning extends RulesScanning {
             return 0;
         }
         int probeRange = !hasWorkingProbeAgainst(scanner, target) ? 0
-              : hasProbeSpecial(scanner) ? PROBE_SPECIAL_RANGE : scanner.getBAPRange();
+              : hasProbeSpecial(scanner) ? CombinedArmsRules.sensorRange(scanner, PROBE_SPECIAL_RANGE)
+              : scanner.getBAPRange();
         return Math.max(DEFAULT_SCANNING_RANGE, probeRange);
     }
 

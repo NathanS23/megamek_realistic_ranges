@@ -89,7 +89,8 @@ public class LRMHandler extends MissileWeaponHandler {
      * @return true if the ammo has incendiary munition type
      */
     protected boolean isIncendiaryMixed() {
-        if (ammo == null) {
+        // The incendiary missiles of a salvo stay with its original target
+        if ((ammo == null) || isStrayMissileAttack()) {
             return false;
         }
         AmmoType ammoType = ammo.getType();
@@ -123,7 +124,7 @@ public class LRMHandler extends MissileWeaponHandler {
      * @return the effective rack size for damage calculation
      */
     protected int getEffectiveRackSize() {
-        int baseRackSize = weaponType.getRackSize();
+        int baseRackSize = getRackSize();
         if (!isIncendiaryMixed()) {
             return baseRackSize;
         }
@@ -210,12 +211,12 @@ public class LRMHandler extends MissileWeaponHandler {
                 Report r = new Report(3325);
                 r.subject = subjectId;
                 r.add(effectiveRackSize
-                      * ((BattleArmor) attackingEntity).getShootingStrength());
+                      * getFiringTroopers());
                 r.add(sSalvoType);
                 r.add(toHit.getTableDesc());
                 vPhaseReport.add(r);
                 addIncendiaryMixedReport(vPhaseReport);
-                return ((BattleArmor) attackingEntity).getShootingStrength();
+                return getFiringTroopers();
             }
             Report r = new Report(3326);
             r.newlines = 0;
@@ -361,7 +362,7 @@ public class LRMHandler extends MissileWeaponHandler {
 
         // ELRMs may be reduced under minimum range.
         // Ignore this for space combat. 1 hex is 18km across.
-        if (weaponType instanceof ExtendedLRMWeapon && !game.getBoard().isSpace()
+        if (weaponType instanceof ExtendedLRMWeapon && !isStrayMissileAttack() && !game.getBoard().isSpace()
               && (nRange <= weaponType.getMinimumRange())) {
             int reducedRackSize = Game.rulesManager.getRulesWeapons().getELRMMinimumRackSize(rackSize);
             if (reducedRackSize < rackSize) {
@@ -379,7 +380,7 @@ public class LRMHandler extends MissileWeaponHandler {
         } else {
             if (attackingEntity instanceof BattleArmor) {
                 missilesHit = Compute.missilesHit(rackSize
-                            * ((BattleArmor) attackingEntity).getShootingStrength(),
+                            * getFiringTroopers(),
                       nMissilesModifier, weapon.isHotLoaded(), false,
                       isAdvancedAMS());
             } else {

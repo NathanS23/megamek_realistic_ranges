@@ -39,6 +39,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.ResourceBundle;
 
 import megamek.codeUtilities.MathUtility;
@@ -60,6 +64,27 @@ class VersionTest {
         int revision = packaged.containsKey("revision") && !packaged.getString("revision").isBlank()
               ? packagedComponent(packaged.getString("revision").trim()) : Version.NO_REVISION;
         assertEquals(revision, running.getRevision());
+    }
+
+    @Test
+    void forkIsNeverTakenForAnOfficialBuild() throws Exception {
+        String fork = ResourceBundle.getBundle("Version").getString("fork");
+        // Send the version as a client does, before anything has read it
+        ByteArrayOutputStream sent = new ByteArrayOutputStream();
+        try (ObjectOutputStream output = new ObjectOutputStream(sent)) {
+            output.writeObject(new Version());
+        }
+        Version received;
+        try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(sent.toByteArray()))) {
+            received = (Version) input.readObject();
+        }
+        Version official = new Version(received.toString().split("-", 2)[0]);
+
+        assertTrue(received.toString().contains("-" + fork));
+        assertTrue(received.is(new Version()), "players with this build can play together");
+        assertFalse(received.is(official), "an official server refuses this build");
+        assertFalse(official.is(new Version()), "this build refuses an official client");
+        assertFalse(new Version(0, 51, 2).toString().contains(fork), "other versions do not get the fork name");
     }
 
     private static int packagedComponent(String value) {

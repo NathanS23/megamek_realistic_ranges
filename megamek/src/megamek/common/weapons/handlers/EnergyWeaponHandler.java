@@ -154,11 +154,11 @@ public class EnergyWeaponHandler extends WeaponHandler {
      */
     @Override
     protected int calcDamagePerHit() {
-        double toReturn = weaponType.getDamage(nRange);
+        double toReturn = weaponType.getDamage(getBaseRangeToTarget());
 
         if ((game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ENERGY_WEAPONS)
               && weapon.hasModes()) || weaponType.hasFlag(WeaponType.F_BOMBAST_LASER)) {
-            toReturn = Compute.dialDownDamage(weapon, weaponType, nRange);
+            toReturn = Compute.dialDownDamage(weapon, weaponType, getBaseRangeToTarget());
         }
 
         // The NL35, NL45 and NL55 have half-point capital damage. An explicit dial-down mode selects a whole value.
@@ -190,7 +190,7 @@ public class EnergyWeaponHandler extends WeaponHandler {
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ALTERNATIVE_DAMAGE)) {
             if (nRange <= 1) {
                 toReturn++;
-            } else if (nRange > weaponType.getMediumRange() && nRange <= weaponType.getLongRange()) {
+            } else if (getBaseRangeToTarget() > weaponType.getMediumRange() && getBaseRangeToTarget() <= weaponType.getLongRange()) {
                 toReturn--;
             }
         }

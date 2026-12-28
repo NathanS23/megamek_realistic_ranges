@@ -373,7 +373,7 @@ public class CapitalMissileHandler extends AmmoWeaponHandler {
                     armor = 20;
                 }
             } else {
-                int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(),
+                int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon),
                       true, false);
                 if (range == WeaponType.RANGE_SHORT) {
                     av = weaponType.getRoundShortAV();
@@ -418,7 +418,7 @@ public class CapitalMissileHandler extends AmmoWeaponHandler {
     @Override
     protected int calcDamagePerHit() {
         AmmoType ammoType = ammo.getType();
-        double toReturn = weaponType.getDamage(nRange);
+        double toReturn = weaponType.getDamage(getBaseRangeToTarget());
 
         //AR10 munitions
         if (ammoType != null) {

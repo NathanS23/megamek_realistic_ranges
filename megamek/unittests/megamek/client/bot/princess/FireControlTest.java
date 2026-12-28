@@ -2699,6 +2699,7 @@ class FireControlTest {
         when(mockWeaponType.getRanges(eq(mockWeapon), nullable(AmmoMounted.class)))
               .thenReturn(new int[] { 3, 6, 12, 18, 24 });
         when(mockWeaponType.getWRanges()).thenReturn(new int[] { 0, 2, 4, 6, 8 });
+        when(mockWeaponType.getWRanges(any())).thenCallRealMethod();
         when(mockWeaponType.getMinimumRange()).thenReturn(3);
         when(mockWeaponType.hasFlag(eq(WeaponType.F_DIRECT_FIRE))).thenReturn(true);
 

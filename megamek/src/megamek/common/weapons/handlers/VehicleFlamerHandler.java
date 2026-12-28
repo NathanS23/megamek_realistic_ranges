@@ -126,6 +126,11 @@ public class VehicleFlamerHandler extends AmmoWeaponHandler {
     }
 
     @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
+    @Override
     protected @Nullable Report applyHeatOnStrike(Entity entityTarget, int damageThatStrikes) {
         return FlamerHandlerHelper.heatWithDamage(game, entityTarget, weaponType, subjectId, hit);
     }

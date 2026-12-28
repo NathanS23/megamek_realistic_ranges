@@ -49,6 +49,7 @@ import megamek.common.ToHitData;
 import megamek.common.actions.SuicideImplantsAttackAction;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.HitDamageType;
 import megamek.common.equipment.*;
@@ -2640,6 +2641,8 @@ public class TWDamageManager implements IDamageManager {
         int entityId = infantry.getId();
         boolean damageIS = mods.damageIS;
         Report report;
+        double originalDamage = damage;
+        int excessDamage = 0;
 
         // Track initial trooper count for suicide implant reactive damage (IO pg 83)
         // Only track if: conventional infantry, has suicide implants, and this is NOT reactive damage
@@ -2656,6 +2659,12 @@ public class TWDamageManager implements IDamageManager {
         } else {
             damage = adjustInfantryDamage(infantry, hit, damage, ammoExplosion, damageType, areaSatArty, reportVec, mods);
         }
+        if (hit.getSpilledDamage() > 0) {
+            // The damage was rounded up to a whole number; correct for that so that spillover never adds damage
+            damage = (int) Math.max(1, Math.round(damage * hit.getSpilledDamage() / originalDamage));
+            originalDamage = hit.getSpilledDamage();
+        }
+        int adjustedDamage = damage;
 
         HitData nextHit;
 
@@ -2784,6 +2793,7 @@ public class TWDamageManager implements IDamageManager {
                         }
 
                         // nowhere for further damage to go
+                        excessDamage = damage;
                         damage = 0;
                     } else if (nextHit.getLocation() == Entity.LOC_NONE) {
                         // The rest of the damage is wasted.
@@ -2839,6 +2849,59 @@ public class TWDamageManager implements IDamageManager {
                 reportVec.addAll(applySuicideImplantReaction(infantry, deadTroopers));
             }
         }
+
+        if ((excessDamage > 0) && hit.isSpillsOverToInfantry() && CombinedArmsRules.usesInfantryDamageSpillover(game)) {
+            // Undo this unit's own damage modifiers (open terrain, armor); the next unit applies those that fit it
+            spillOverToNextInfantry(reportVec, infantry, hit, excessDamage * originalDamage / adjustedDamage,
+                  damageType);
+        }
+    }
+
+    /**
+     * Applies flamer or machine gun damage left over from a destroyed conventional infantry unit to the next one in the
+     * same hex and at the same elevation (house rule). If that one is destroyed as well, the rest carries on again.
+     */
+    private void spillOverToNextInfantry(Vector<Report> reportVec, ConvInfantry destroyedInfantry, HitData hit,
+          double spilledDamage, DamageType damageType) {
+        if (destroyedInfantry.getPosition() == null) {
+            return;
+        }
+        int damage = (int) Math.ceil(spilledDamage);
+        Entity attacker = game.getEntity(hit.getAttackerId());
+        for (Entity entity : game.getEntitiesVector(destroyedInfantry.getPosition(), destroyedInfantry.getBoardId())) {
+            if (!(entity instanceof ConvInfantry nextInfantry) || !canReceiveSpillover(nextInfantry, destroyedInfantry,
+                  attacker)) {
+                continue;
+            }
+            Report report = new Report(6107);
+            report.subject = nextInfantry.getId();
+            report.indent(2);
+            report.add(damage);
+            report.addDesc(nextInfantry);
+            reportVec.addElement(report);
+
+            HitData nextHit = nextInfantry.rollHitLocation(ToHitData.HIT_NORMAL, ToHitData.SIDE_FRONT);
+            nextHit.setGeneralDamageType(hit.getGeneralDamageType());
+            nextHit.setHeatWeapon(hit.getHeatWeapon());
+            nextHit.setAttackerId(hit.getAttackerId());
+            nextHit.setSpillsOverToInfantry(true);
+            nextHit.setSpilledDamage(spilledDamage);
+            damageEntity(nextInfantry, nextHit, damage, false, damageType, false, false, true, false, false, reportVec);
+            manager.creditKill(nextInfantry, attacker);
+            return;
+        }
+    }
+
+    private boolean canReceiveSpillover(ConvInfantry candidate, ConvInfantry destroyedInfantry, Entity attacker) {
+        boolean isProtectedFriend = (attacker != null)
+              && !candidate.getOwner().isEnemyOf(attacker.getOwner())
+              && !game.getOptions().booleanOption(OptionsConstants.BASE_FRIENDLY_FIRE);
+        return !candidate.equals(destroyedInfantry)
+              && !candidate.equals(attacker)
+              && !candidate.isDestroyed()
+              && !candidate.isDoomed()
+              && (candidate.getElevation() == destroyedInfantry.getElevation())
+              && !isProtectedFriend;
     }
 
     /**
