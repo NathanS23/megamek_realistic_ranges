@@ -54,6 +54,7 @@ import megamek.common.board.Board;
 import megamek.common.board.Coords;
 import megamek.common.board.CrossBoardAttackHelper;
 import megamek.common.compute.ArtilleryRange;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.VirtualRealityPilotingPod;
@@ -957,6 +958,12 @@ class ComputeToHitIsImpossible {
                 }
             }
 
+            // House rule: which weapons may strafe. It replaces the direct-fire energy rules below.
+            boolean usesStrafingWeaponRule = CombinedArmsRules.usesStrafingWeaponRule(game);
+            if (isStrafing && usesStrafingWeaponRule && !CombinedArmsRules.isStrafingWeapon(weapon)) {
+                return Messages.getString("WeaponAttackAction.StrafeBurstWeaponsOnly");
+            }
+
             // Air-to-ground attacks
             if (Compute.isAirToGround(attacker, target) && !isArtilleryIndirect && !attacker.isDropping()) {
                 if (attacker.isBomber()
@@ -1008,7 +1015,7 @@ class ComputeToHitIsImpossible {
                 boolean isEnergyBay = (weaponType instanceof LaserBayWeapon) ||
                       (weaponType instanceof PPCBayWeapon) ||
                       (weaponType instanceof PulseLaserBayWeapon);
-                if (isStrafing && !isDirectFireEnergy && !isEnergyBay) {
+                if (isStrafing && !usesStrafingWeaponRule && !isDirectFireEnergy && !isEnergyBay) {
                     return Messages.getString("WeaponAttackAction.StrafeDirectEnergyOnly");
                 }
 
@@ -1085,9 +1092,9 @@ class ComputeToHitIsImpossible {
 
             } else if ((attacker instanceof VTOL) && isStrafing) {
                 // VTOL Strafing
-                if (!(weaponType.hasFlag(WeaponType.F_DIRECT_FIRE) &&
+                if (!usesStrafingWeaponRule && (!(weaponType.hasFlag(WeaponType.F_DIRECT_FIRE) &&
                       (weaponType.hasAnyFlag(WeaponType.F_LASER, WeaponType.F_PPC, WeaponType.F_PLASMA,
-                            WeaponType.F_PLASMA_MFUK))) || weaponType.hasFlag(WeaponType.F_FLAMER)) {
+                            WeaponType.F_PLASMA_MFUK))) || weaponType.hasFlag(WeaponType.F_FLAMER))) {
                     return Messages.getString("WeaponAttackAction.StrafeDirectEnergyOnly");
                 }
                 if (weapon.getLocation() != VTOL.LOC_FRONT &&

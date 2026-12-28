@@ -376,7 +376,8 @@ final class GameOptionsPresentation {
               OptionsConstants.ADVANCED_COMBAT_CASE_PILOT_DAMAGE,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE,
-              OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY);
         register(ADVANCED_COMBAT, COMBAT_DAMAGE, "combat.damage.heatAndFire",
               OptionsConstants.ADVANCED_COMBAT_TAC_OPS_START_FIRE,
               OptionsConstants.ADVANCED_COMBAT_FOREST_FIRES_NO_SMOKE,

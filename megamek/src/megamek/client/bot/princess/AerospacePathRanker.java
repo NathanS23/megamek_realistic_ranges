@@ -50,6 +50,7 @@ import java.util.Set;
 
 import megamek.client.bot.princess.AerospaceGeometry.AltitudeBand;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.MMConstants;
 import megamek.common.compute.ComputeArc;
@@ -1331,11 +1332,17 @@ public class AerospacePathRanker extends BasicPathRanker {
         for (WeaponMounted weapon : mover.getWeaponList()) {
             if (weapon.canFire() && !weapon.isRearMounted()
                   && (weapon.getLocation() != Aero.LOC_AFT)
-                  && isStrafeEligible(weapon.getType())) {
+                  && isStrafeEligible(mover.getGame(), weapon)) {
                 total += weapon.getType().getDamage();
             }
         }
         return Math.max(0, total);
+    }
+
+    /** Whether a weapon may strafe in this game: by the house rule if it is in use, otherwise by TW p.243. */
+    static boolean isStrafeEligible(Game game, WeaponMounted weapon) {
+        return CombinedArmsRules.usesStrafingWeaponRule(game) ? CombinedArmsRules.isStrafingWeapon(weapon)
+              : isStrafeEligible(weapon.getType());
     }
 
     /** The TW p.243 weapon test: direct-fire lasers and PPCs, flamers, and energy bays. */

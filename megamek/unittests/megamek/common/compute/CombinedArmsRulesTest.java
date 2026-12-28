@@ -35,6 +35,7 @@ package megamek.common.compute;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -78,6 +79,8 @@ import megamek.common.units.Infantry;
 import megamek.common.units.Mek;
 import megamek.common.units.Tank;
 import megamek.common.units.VTOL;
+import megamek.common.weapons.Weapon;
+import megamek.common.weapons.handlers.AttackHandler;
 import megamek.common.weapons.handlers.FlamerHandler;
 import megamek.common.weapons.handlers.MGHandler;
 import megamek.common.weapons.handlers.WeaponHandler;
@@ -300,6 +303,64 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
         }
     }
 
+    @Test
+    void tagRangeIsDoubledOnGroundUnits() throws Exception {
+        BipedMek spotter = mek(0, new Coords(3, 28));
+        BipedMek target = mek(1, new Coords(3, 3));
+        WeaponMounted tag = addWeapon(spotter, "ISTAG", null, Mek.LOC_CENTER_TORSO);
+        WeaponMounted lightTag = addWeapon(spotter, "CLLightTAG", null, Mek.LOC_CENTER_TORSO);
+        WeaponAttackAction attack = new WeaponAttackAction(spotter.getId(), target.getId(),
+              spotter.getEquipmentNum(tag));
+        game.setPhase(GamePhase.OFFBOARD);
+        assertTrue(attack.toHit(game).getValue() >= ToHitData.AUTOMATIC_FAIL, "25 hexes is out of range");
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        assertArrayEquals(new int[] { 10, 18, 30, 36 }, Arrays.copyOfRange(tag.getType().getRanges(tag), 1, 5));
+        assertArrayEquals(new int[] { 6, 12, 18, 24 },
+              Arrays.copyOfRange(lightTag.getType().getRanges(lightTag), 1, 5));
+        assertTrue(attack.toHit(game).getValue() < ToHitData.AUTOMATIC_FAIL, attack.toHit(game).getDesc());
+    }
+
+    @Test
+    void tagRangeIsDoubledOnAircraftLikeMissiles() throws Exception {
+        BipedMek target = mek(1, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 2);
+        fighter.getPassedThrough().add(ATTACKER_HEX.translated(3));
+        fighter.getPassedThrough().add(ATTACKER_HEX);
+        WeaponMounted tag = addWeapon(fighter, "ISTAG", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponAttackAction attack = new WeaponAttackAction(fighter.getId(), target.getId(),
+              fighter.getEquipmentNum(tag));
+        game.setPhase(GamePhase.OFFBOARD);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
+        assertTrue(attack.toHit(game).getValue() >= ToHitData.AUTOMATIC_FAIL, "8 hexes, TAG reaches 6 in flight");
+
+        // Either option doubles it, and they do not stack
+        for (String option : List.of(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE)) {
+            enable(option);
+            assertArrayEquals(new int[] { 10, 18, 30, 36 },
+                  Arrays.copyOfRange(tag.getType().getRanges(tag), 1, 5));
+            assertEquals(1, CombinedArmsRules.weaponBattleValueMultiplier(fighter, tag.getType()), 1e-9);
+            fighter.setAltitude(3);
+            assertTrue(attack.toHit(game).getValue() < ToHitData.AUTOMATIC_FAIL, attack.toHit(game).getDesc());
+            fighter.setAltitude(4);
+            assertTrue(attack.toHit(game).getValue() >= ToHitData.AUTOMATIC_FAIL,
+                  "16 hexes, TAG reaches 12 in flight");
+        }
+    }
+
+    @Test
+    void tagValueDoesNotChange() throws Exception {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        WeaponMounted tag = addWeapon(mek, "ISTAG", null, Mek.LOC_CENTER_TORSO);
+        int standardBV = mek.calculateBattleValue();
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+
+        assertEquals(1, CombinedArmsRules.weaponBattleValueMultiplier(mek, tag.getType()), 1e-9);
+        assertEquals(standardBV, mek.calculateBattleValue());
+    }
+
     private AeroSpaceFighter fighter(int ownerId, Coords position, int altitude) {
         AeroSpaceFighter fighter = deploy(new AeroSpaceFighter(), ownerId, position);
         fighter.setAltitude(altitude);
@@ -354,6 +415,107 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
             WeaponMounted bomb = addWeapon(fighter, bombAttack, null, AeroSpaceFighter.LOC_NOSE);
             assertEquals(0, Compute.effectiveWeaponDistance(game, fighter, bomb, mek), bombAttack);
         }
+    }
+
+    @Test
+    void onlyBeamAndRapidFireWeaponsAreStrafingWeapons() throws Exception {
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 3);
+        for (String name : List.of("ISMediumLaser", "ISERLargeLaser", "ISMediumPulseLaser", "ISMediumXPulseLaser",
+              "CLHeavyMediumLaser", "CLMediumChemLaser", "ISLightMG", "ISMG", "ISHeavyMG", "ISMGA", "ISFlamer",
+              "ISHeavyFlamer", "ISERFlamer", "ISVehicleFlamer", "ISAC2", "ISAC5", "ISLAC2", "ISLAC5", "CLIMPAC5",
+              "ISUltraAC2", "ISUltraAC20", "CLUltraAC10", "ISRotaryAC2", "ISRotaryAC5")) {
+            assertTrue(CombinedArmsRules.isStrafingWeapon(addWeapon(fighter, name, null, AeroSpaceFighter.LOC_NOSE)),
+                  name);
+        }
+        for (String name : List.of("ISAC10", "ISAC20", "ISLBXAC5", "ISLBXAC10", "ISLBXAC20", "ISGaussRifle", "ISPPC",
+              "ISERPPC", "ISPlasmaRifle", "ISSRM6", "ISLRM20", "ISLaserAMS", "CLIMPAC10")) {
+            assertFalse(CombinedArmsRules.isStrafingWeapon(addWeapon(fighter, name, null, AeroSpaceFighter.LOC_NOSE)),
+                  name);
+        }
+    }
+
+    private WeaponAttackAction strafe(Entity attacker, WeaponMounted weapon, Entity target, boolean isFirstShot) {
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), target.getId(),
+              attacker.getEquipmentNum(weapon));
+        attack.setStrafing(true);
+        attack.setStrafingFirstShot(isFirstShot);
+        return attack;
+    }
+
+    private boolean canStrafe(Entity attacker, WeaponMounted weapon, Entity target) {
+        return strafe(attacker, weapon, target, true).toHit(game).getValue() != ToHitData.IMPOSSIBLE;
+    }
+
+    @Test
+    void strafingOptionDecidesWhichWeaponsMayStrafe() throws Exception {
+        BipedMek mek = mek(1, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 3);
+        fighter.getPassedThrough().add(ATTACKER_HEX.translated(3));
+        fighter.getPassedThrough().add(ATTACKER_HEX);
+        WeaponMounted laser = addWeapon(fighter, "ISMediumLaser", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted ppc = addWeapon(fighter, "ISPPC", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted ac5 = addWeapon(fighter, "ISAC5", "IS Ammo AC/5", AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted ac10 = addWeapon(fighter, "ISAC10", "IS Ammo AC/10", AeroSpaceFighter.LOC_NOSE);
+        assertTrue(canStrafe(fighter, laser, mek));
+        assertTrue(canStrafe(fighter, ppc, mek), "standard rule");
+        assertFalse(canStrafe(fighter, ac5, mek), "standard rule");
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY);
+        assertTrue(canStrafe(fighter, laser, mek));
+        assertFalse(canStrafe(fighter, ppc, mek));
+        assertTrue(canStrafe(fighter, ac5, mek));
+        assertFalse(canStrafe(fighter, ac10, mek));
+
+        for (WeaponMounted weapon : List.of(ppc, ac10)) {
+            WeaponAttackAction strike = new WeaponAttackAction(fighter.getId(), mek.getId(),
+                  fighter.getEquipmentNum(weapon));
+            assertTrue(strike.toHit(game).getValue() != ToHitData.IMPOSSIBLE, "may still strike one target");
+        }
+    }
+
+    @Test
+    void strafingOptionAppliesToVTOLs() throws Exception {
+        BipedMek mek = mek(1, TARGET_HEX);
+        VTOL vtol = deploy(new VTOL(), 0, TARGET_HEX.translated(3));
+        vtol.setElevation(3);
+        vtol.getStrafingCoords().add(TARGET_HEX);
+        WeaponMounted machineGun = addWeapon(vtol, "ISMG", "IS Ammo MG - Full", VTOL.LOC_FRONT);
+        WeaponMounted ppc = addWeapon(vtol, "ISPPC", null, VTOL.LOC_FRONT);
+        assertTrue(canStrafe(vtol, ppc, mek), "standard rule");
+        assertFalse(canStrafe(vtol, machineGun, mek), "standard rule");
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY);
+        assertFalse(canStrafe(vtol, ppc, mek));
+        for (WeaponMounted weapon : List.of(machineGun, addWeapon(vtol, "ISFlamer", null, VTOL.LOC_FRONT))) {
+            assertTrue(canStrafe(vtol, weapon, mek), strafe(vtol, weapon, mek, true).toHit(game).getDesc());
+        }
+    }
+
+    @Test
+    void strafingAutocannonSpendsAmmoPerTargetAndHeatOnce() throws Exception {
+        BipedMek firstTarget = mek(1, ATTACKER_HEX);
+        BipedMek secondTarget = mek(1, ATTACKER_HEX.translated(3));
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 3);
+        fighter.getPassedThrough().add(ATTACKER_HEX.translated(3));
+        fighter.getPassedThrough().add(ATTACKER_HEX);
+        WeaponMounted ac5 = addWeapon(fighter, "ISAC5", "IS Ammo AC/5", AeroSpaceFighter.LOC_NOSE);
+        ac5.getLinked().setShotsLeft(2);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY);
+
+        boolean isFirstShot = true;
+        for (Entity target : List.of(firstTarget, secondTarget)) {
+            WeaponAttackAction attack = strafe(fighter, ac5, target, isFirstShot);
+            AttackHandler handler = ((Weapon) ac5.getType()).fire(attack, game, gameManager);
+            assertNotNull(handler, attack.toHit(game).getDesc());
+            handler.setStrafing(true);
+            handler.setStrafingFirstShot(isFirstShot);
+            handler.handle(GamePhase.FIRING, new Vector<>());
+            isFirstShot = false;
+        }
+
+        assertEquals(0, ac5.getLinked().getBaseShotsLeft());
+        assertEquals(1, fighter.heatBuildup);
+        assertFalse(canStrafe(fighter, ac5, firstTarget), "out of ammo");
     }
 
     @Test

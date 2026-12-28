@@ -210,7 +210,7 @@ public class AerospaceFireControl extends FireControl {
         for (WeaponMounted weapon : shooter.getWeaponList()) {
             if (weapon.canFire() && !weapon.isRearMounted()
                   && (weapon.getLocation() != Aero.LOC_AFT)
-                  && AerospacePathRanker.isStrafeEligible(weapon.getType())) {
+                  && AerospacePathRanker.isStrafeEligible(game, weapon)) {
                 strafeWeapons.add(weapon);
             }
         }

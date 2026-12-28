@@ -465,6 +465,8 @@ public class OptionsConstants {
     public static final String ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE = "house_infantry_spillover_friendly_fire";
     /** House rule: LRMs and SRMs that miss their target may hit other units in the hex. */
     public static final String ADVANCED_COMBAT_HOUSE_STRAY_MISSILES = "house_stray_missiles";
+    /** House rule: only lasers, machine guns, flamers and light or rapid-fire autocannons may strafe. */
+    public static final String ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY = "house_strafe_burst_weapons_only";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS_RANGE = "tacops_los_range";
     public static final String ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES = "tacops_dead_zones";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS1 = "tacops_LOS1";

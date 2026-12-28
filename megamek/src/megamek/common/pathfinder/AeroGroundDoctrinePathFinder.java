@@ -42,6 +42,7 @@ import megamek.client.bot.princess.AerospaceGeometry;
 import megamek.common.ManeuverType;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.enums.MoveStepType;
 import megamek.common.equipment.enums.BombType;
 import megamek.common.game.Game;
@@ -426,6 +427,12 @@ public class AeroGroundDoctrinePathFinder extends AeroGroundPathFinder {
         for (WeaponMounted weapon : mover.getWeaponList()) {
             if (!weapon.canFire() || weapon.isRearMounted()
                   || (weapon.getLocation() == Aero.LOC_AFT)) {
+                continue;
+            }
+            if (CombinedArmsRules.usesStrafingWeaponRule(mover.getGame())) {
+                if (CombinedArmsRules.isStrafingWeapon(weapon)) {
+                    return true;
+                }
                 continue;
             }
             WeaponType weaponType = weapon.getType();

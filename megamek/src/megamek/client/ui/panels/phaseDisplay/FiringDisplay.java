@@ -70,6 +70,7 @@ import megamek.common.actions.*;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.enums.AimingMode;
@@ -1315,7 +1316,40 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
         if (strafingUnit != null) {
             clientgui.showBoardView(strafingUnit.getPassedThroughBoardId());
         }
+        skipWeaponsBarredFromStrafing(true);
         refreshAll();
+    }
+
+    /** @return {@code true} if a strafing run is being declared and the house rule keeps this weapon out of it */
+    private boolean isBarredFromStrafing(@Nullable WeaponMounted weapon) {
+        return isStrafing && (weapon != null) && CombinedArmsRules.usesStrafingWeaponRule(game)
+              && !CombinedArmsRules.isStrafingWeapon(weapon);
+    }
+
+    /**
+     * While a strafing run is being declared, moves the weapon selection on to a weapon that may strafe. Keeps the
+     * selection if there is none left.
+     *
+     * @param isForward {@code true} to go down the weapon list, {@code false} to go up
+     */
+    private void skipWeaponsBarredFromStrafing(boolean isForward) {
+        Entity strafingUnit = currentEntity();
+        if ((strafingUnit == null) || !isBarredFromStrafing(clientgui.getUnitDisplay().wPan.getSelectedWeapon())) {
+            return;
+        }
+        List<WeaponMounted> weapons = strafingUnit.getWeaponListWithHHW();
+        if (weapons.stream().allMatch(weapon -> isBarredFromStrafing(weapon)
+              || !strafingUnit.isWeaponValidForPhase(weapon))) {
+            return;
+        }
+        for (int i = 0; (i < weapons.size())
+              && isBarredFromStrafing(clientgui.getUnitDisplay().wPan.getSelectedWeapon()); i++) {
+            if (isForward) {
+                clientgui.getUnitDisplay().wPan.selectNextWeapon();
+            } else {
+                clientgui.getUnitDisplay().wPan.selectPrevWeapon();
+            }
+        }
     }
 
     private void updateStrafingTargets() {
@@ -1324,6 +1358,12 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
             return;
         }
         final int weaponId = clientgui.getUnitDisplay().wPan.getSelectedWeaponNum();
+        if (isBarredFromStrafing(clientgui.getUnitDisplay().wPan.getSelectedWeapon())) {
+            setFireEnabled(false);
+            clientgui.getUnitDisplay().wPan.setToHit(
+                  Messages.getString("WeaponAttackAction.StrafeBurstWeaponsOnly"));
+            return;
+        }
         final Mounted<?> m = strafingUnit.getEquipment(weaponId);
         StringBuilder toHitSummary = new StringBuilder();
         setFireEnabled(true);
@@ -1619,6 +1659,7 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
                 clientgui.getUnitDisplay().wPan.setPrevTarget(target);
             }
             clientgui.getUnitDisplay().wPan.selectWeapon(nextWeapon);
+            skipWeaponsBarredFromStrafing(true);
         }
         updateTarget();
     }
@@ -1631,6 +1672,7 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
             return;
         }
         clientgui.getUnitDisplay().wPan.selectNextWeapon();
+        skipWeaponsBarredFromStrafing(true);
 
         if (currentEntity().getId() != clientgui.getUnitDisplay().wPan.getSelectedEntityId()) {
             clientgui.getUnitDisplay().wPan.displayMek(currentEntity());
@@ -1648,6 +1690,7 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
         }
 
         clientgui.getUnitDisplay().wPan.selectPrevWeapon();
+        skipWeaponsBarredFromStrafing(false);
 
         if (currentEntity().getId() != clientgui.getUnitDisplay().wPan.getSelectedEntityId()) {
             clientgui.getUnitDisplay().wPan.displayMek(currentEntity());
@@ -2077,6 +2120,7 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
             strafingCoords.addAll(vtol.getStrafingCoords());
             strafingCoords.forEach(c -> clientgui.getBoardView(vtol).addStrafingCoords(c));
             isStrafing = true;
+            skipWeaponsBarredFromStrafing(true);
         }
     }
 
@@ -2584,6 +2628,9 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
     }
 
     private boolean equippedForStrafing(Entity entity) {
+        if (CombinedArmsRules.usesStrafingWeaponRule(game)) {
+            return entity.getWeaponList().stream().anyMatch(CombinedArmsRules::isStrafingWeapon);
+        }
         return entity.getIndividualWeaponList().stream()
               .map(Mounted::getType)
               .filter(type -> type.hasFlag(WeaponType.F_ENERGY))

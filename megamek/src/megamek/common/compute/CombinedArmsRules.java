@@ -54,6 +54,7 @@ import megamek.common.units.Tank;
 import megamek.common.units.Targetable;
 import megamek.common.units.VTOL;
 import megamek.common.weapons.infantry.InfantryWeapon;
+import megamek.common.weapons.lasers.clan.CLChemicalLaserWeapon;
 
 /**
  * The combined-arms house rules: flattened range modifiers, doubled weapon and sensor ranges, light vehicle stacking
@@ -73,6 +74,8 @@ public final class CombinedArmsRules {
 
     /** The most elevation levels a VTOL may climb or descend in a turn in which it sprints. */
     public static final int VTOL_SPRINT_MAX_ELEVATION_CHANGE = 1;
+
+    private static final int LIGHT_AUTOCANNON_MAX_CLASS = 5;
 
     private CombinedArmsRules() {}
 
@@ -131,7 +134,8 @@ public final class CombinedArmsRules {
      *
      * @param weapon the weapon
      *
-     * @return 2 if this weapon currently has double range, 1.5 for the guns and lasers of aircraft, otherwise 1
+     * @return 2 if this weapon currently has double range, 1.5 for the guns and lasers of aircraft, otherwise 1. TAG
+     *       counts as a missile weapon, so that aircraft can designate targets for the missiles they guide.
      */
     public static double weaponRangeMultiplier(@Nullable Mounted<?> weapon) {
         if ((weapon == null) || !(weapon.getType() instanceof WeaponType weaponType)) {
@@ -143,13 +147,13 @@ public final class CombinedArmsRules {
         }
         boolean isAircraftMissile = isActive(entity,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE)
-              && entity.isAero() && entity.isAirborne() && isMissileWeapon(weapon);
+              && entity.isAero() && entity.isAirborne() && hasMissileRange(weapon);
         if (!canHaveLongerRange(weaponType) || (!isAircraftMissile && !isGeneralLongerRange(entity, weaponType))) {
             return 1;
         }
         boolean isAircraft = (entity instanceof Aero) || (entity.isAero() && entity.isAirborne());
         // Point defense bays have double range on aircraft too, whatever weapons are in them
-        boolean isDoubled = !isAircraft || isMissileWeapon(weapon) || weaponType.hasFlag(WeaponType.F_PD_BAY);
+        boolean isDoubled = !isAircraft || hasMissileRange(weapon) || weaponType.hasFlag(WeaponType.F_PD_BAY);
         return isDoubled ? 2 : 1.5;
     }
 
@@ -178,14 +182,15 @@ public final class CombinedArmsRules {
               && isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY));
     }
 
-    private static boolean isMissileWeapon(Mounted<?> weapon) {
+    /** Whether aircraft get the range multiplier of missiles for this weapon: missiles and TAG. */
+    private static boolean hasMissileRange(Mounted<?> weapon) {
         if (weapon instanceof WeaponMounted weaponMounted) {
             List<WeaponMounted> bayWeapons = weaponMounted.getBayWeapons();
             if ((bayWeapons != null) && !bayWeapons.isEmpty()) {
                 return bayWeapons.stream().allMatch(bayWeapon -> bayWeapon.getType().hasFlag(WeaponType.F_MISSILE));
             }
         }
-        return weapon.getType().hasFlag(WeaponType.F_MISSILE);
+        return weapon.getType().hasFlag(WeaponType.F_MISSILE) || weapon.getType().hasFlag(WeaponType.F_TAG);
     }
 
     /**
@@ -378,8 +383,11 @@ public final class CombinedArmsRules {
         return (longRange <= 9) ? 1.1 : 1.2;
     }
 
-    /** Torpedoes only have underwater ranges. */
+    /** Torpedoes only have underwater ranges. TAG does no damage, so its longer range never costs BV. */
     private static int baseLongRange(WeaponType weaponType) {
+        if (weaponType.hasFlag(WeaponType.F_TAG)) {
+            return 0;
+        }
         return Math.max(weaponType.getLongRange(), weaponType.getWLongRange());
     }
 
@@ -509,6 +517,52 @@ public final class CombinedArmsRules {
         return (entity instanceof VTOL)
               && isActive(entity, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE)
               && isActive(entity, tacOpsOptionName);
+    }
+
+    // endregion
+
+    // region Strafing
+
+    /**
+     * @param game the game
+     *
+     * @return {@code true} if the house rule decides which weapons may strafe, instead of the standard rule that allows
+     *       only direct-fire energy weapons
+     */
+    public static boolean usesStrafingWeaponRule(@Nullable Game game) {
+        return isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY);
+    }
+
+    /**
+     * Returns whether a weapon may strafe under the house rule: lasers, machine guns, flamers, autocannons of class 2
+     * and 5, and all Ultra and Rotary autocannons. A weapon bay may strafe if all of its weapons may. This does not
+     * check if the rule is in use.
+     *
+     * @param weapon the weapon
+     *
+     * @return {@code true} if the weapon may strafe
+     *
+     * @see #usesStrafingWeaponRule(Game)
+     */
+    public static boolean isStrafingWeapon(WeaponMounted weapon) {
+        List<WeaponMounted> bayWeapons = weapon.getBayWeapons();
+        return bayWeapons.isEmpty() ? isStrafingWeapon(weapon.getType())
+              : bayWeapons.stream().allMatch(bayWeapon -> isStrafingWeapon(bayWeapon.getType()));
+    }
+
+    private static boolean isStrafingWeapon(WeaponType weaponType) {
+        if (weaponType.hasFlag(WeaponType.F_AMS)) {
+            return false;
+        }
+        if (weaponType.hasAnyFlag(WeaponType.F_LASER, WeaponType.F_MG, WeaponType.F_MGA, WeaponType.F_FLAMER)
+              || (weaponType instanceof CLChemicalLaserWeapon)) {
+            return true;
+        }
+        return switch (weaponType.getAmmoType()) {
+            case AC_ULTRA, AC_ULTRA_THB, AC_ROTARY -> true;
+            case AC, LAC, AC_PRIMITIVE, AC_IMP -> weaponType.getRackSize() <= LIGHT_AUTOCANNON_MAX_CLASS;
+            default -> false;
+        };
     }
 
     // endregion
