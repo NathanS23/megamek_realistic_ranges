@@ -479,7 +479,7 @@ public class ComputeToHit {
         // determine some more variables
         int aElev = attackerLevelForHitTables(weaponEntity, ae, weapon);
         int tElev = target.getElevation();
-        int distance = Compute.effectiveWeaponDistance(game, weaponEntity, weapon, target);
+        int distance = Compute.effectiveWeaponDistance(game, weaponEntity, weapon, target, isStrafing);
 
         // Set up our initial toHit data
         ToHitData toHit = new ToHitData();
@@ -753,7 +753,8 @@ public class ComputeToHit {
               isIndirect,
               isPointblankShot,
               underWater,
-              allECMInfo);
+              allECMInfo,
+              isStrafing);
 
         // If this is a swarm LRM secondary attack, remove old target movement and
         // terrain mods, then

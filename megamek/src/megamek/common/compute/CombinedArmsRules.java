@@ -32,10 +32,12 @@
  */
 package megamek.common.compute;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
 import megamek.common.RangeType;
+import megamek.common.board.Coords;
 import megamek.common.equipment.AmmoType.AmmoTypeEnum;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponMounted;
@@ -49,6 +51,7 @@ import megamek.common.units.EntityMovementMode;
 import megamek.common.units.Infantry;
 import megamek.common.units.Jumpship;
 import megamek.common.units.Tank;
+import megamek.common.units.Targetable;
 import megamek.common.units.VTOL;
 import megamek.common.weapons.infantry.InfantryWeapon;
 
@@ -87,10 +90,10 @@ public final class CombinedArmsRules {
     /**
      * @param entity the attacking unit
      *
-     * @return {@code true} if attacks by this unit use range modifiers of +0/+1/+2/+4
+     * @return {@code true} if attacks by this unit use range modifiers of +0/+1/+2/+4; never while it is airborne
      */
     public static boolean usesFlatRangeModifiers(@Nullable Entity entity) {
-        return isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+        return isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS) && !entity.isAirborne();
     }
 
     /**
@@ -123,13 +126,14 @@ public final class CombinedArmsRules {
     // region Weapon ranges
 
     /**
-     * Returns the multiplier for the range brackets of a mounted weapon. The two range options never stack.
+     * Returns the multiplier for the range brackets of a mounted weapon. The two range options never stack. Use
+     * {@link #scaleRange(Mounted, int)} to apply it.
      *
      * @param weapon the weapon
      *
-     * @return 2 if this weapon currently has double range, otherwise 1
+     * @return 2 if this weapon currently has double range, 1.5 for the guns and lasers of aircraft, otherwise 1
      */
-    public static int weaponRangeMultiplier(@Nullable Mounted<?> weapon) {
+    public static double weaponRangeMultiplier(@Nullable Mounted<?> weapon) {
         if ((weapon == null) || !(weapon.getType() instanceof WeaponType weaponType)) {
             return 1;
         }
@@ -140,15 +144,35 @@ public final class CombinedArmsRules {
         boolean isAircraftMissile = isActive(entity,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE)
               && entity.isAero() && entity.isAirborne() && isMissileWeapon(weapon);
-        return canHaveDoubleRange(weaponType) && (isAircraftMissile || isGeneralDoubleRange(entity, weaponType)) ? 2 : 1;
+        if (!canHaveLongerRange(weaponType) || (!isAircraftMissile && !isGeneralLongerRange(entity, weaponType))) {
+            return 1;
+        }
+        boolean isAircraft = (entity instanceof Aero) || (entity.isAero() && entity.isAirborne());
+        // Point defense bays have double range on aircraft too, whatever weapons are in them
+        boolean isDoubled = !isAircraft || isMissileWeapon(weapon) || weaponType.hasFlag(WeaponType.F_PD_BAY);
+        return isDoubled ? 2 : 1.5;
+    }
+
+    /**
+     * Applies the range multiplier of a weapon to one of its ranges, rounded to the nearest hex.
+     *
+     * @param weapon the weapon
+     * @param range  the normal range
+     *
+     * @return the range to use
+     */
+    public static int scaleRange(@Nullable Mounted<?> weapon, int range) {
+        double multiplier = weaponRangeMultiplier(weapon);
+        return (multiplier == 1) ? range : (int) Math.round(range * multiplier);
     }
 
     /** Artillery ranges are rated in map sheets, so they do not change. */
-    private static boolean canHaveDoubleRange(WeaponType weaponType) {
+    private static boolean canHaveLongerRange(WeaponType weaponType) {
         return !weaponType.hasFlag(WeaponType.F_ARTILLERY);
     }
 
-    private static boolean isGeneralDoubleRange(Entity entity, WeaponType weaponType) {
+    /** Whether the general option covers this weapon. */
+    private static boolean isGeneralLongerRange(Entity entity, WeaponType weaponType) {
         return isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE)
               && !((weaponType instanceof InfantryWeapon)
               && isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY));
@@ -174,14 +198,13 @@ public final class CombinedArmsRules {
      * @return the ranges to use
      */
     public static int[] scaleRanges(@Nullable Mounted<?> weapon, int[] ranges) {
-        int multiplier = weaponRangeMultiplier(weapon);
-        if (multiplier == 1) {
+        if (weaponRangeMultiplier(weapon) == 1) {
             return ranges;
         }
         int[] scaledRanges = ranges.clone();
         for (int bracket = RangeType.RANGE_SHORT; bracket <= RangeType.RANGE_EXTREME; bracket++) {
             if (ranges[bracket] < RangeType.RANGE_BEARINGS_ONLY_OUT) {
-                scaledRanges[bracket] = ranges[bracket] * multiplier;
+                scaledRanges[bracket] = scaleRange(weapon, ranges[bracket]);
             }
         }
         return scaledRanges;
@@ -197,8 +220,100 @@ public final class CombinedArmsRules {
      * @return the equivalent distance at normal range
      */
     public static int toBaseRange(@Nullable Mounted<?> weapon, int distance) {
-        int multiplier = weaponRangeMultiplier(weapon);
-        return (distance <= 0) ? distance : ((distance + multiplier) - 1) / multiplier;
+        double multiplier = weaponRangeMultiplier(weapon);
+        if ((distance <= 0) || (multiplier == 1)) {
+            return distance;
+        }
+        // The shortest normal range that reaches this far once it is multiplied and rounded
+        int baseRange = (int) (distance / multiplier);
+        return (scaleRange(weapon, baseRange) >= distance) ? baseRange : (baseRange + 1);
+    }
+
+    // endregion
+
+    // region Altitude
+
+    /**
+     * @param game   the game
+     * @param weapon the weapon being fired
+     *
+     * @return {@code true} if the altitude range rule applies to this weapon. It never applies to bombs and artillery.
+     */
+    public static boolean usesAltitudeRange(@Nullable Game game, @Nullable WeaponMounted weapon) {
+        return isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE)
+              && (weapon != null)
+              && !weapon.getType().hasFlag(WeaponType.F_ARTILLERY)
+              && !weapon.getType().hasFlag(WeaponType.F_DIVE_BOMB)
+              && !weapon.getType().hasFlag(WeaponType.F_ALT_BOMB);
+    }
+
+    /**
+     * Returns the hexes of range that each altitude level adds under the altitude range rule, whatever the weapon.
+     *
+     * @param isAirborneAttacker whether the attacker is airborne
+     * @param isAirborneTarget   whether the target is airborne
+     *
+     * @return 2 in air-to-air combat, 4 for attacks from the air to the ground or the other way round
+     */
+    public static int hexesPerAltitude(boolean isAirborneAttacker, boolean isAirborneTarget) {
+        return (isAirborneAttacker && isAirborneTarget) ? 2 : 4;
+    }
+
+    /**
+     * Applies the altitude range rule to a distance found by the standard rules. Only attacks between units on the
+     * same ground map change.
+     *
+     * @param game       the game
+     * @param attacker   the attacker, or the C3 unit whose distance is used for the attack
+     * @param weapon     the weapon being fired
+     * @param target     the target
+     * @param distance   the standard effective distance, including the standard altitude adjustment
+     * @param isStrafing whether this is a strafing attack, which stays at range 0
+     *
+     * @return the effective distance to use
+     */
+    public static int altitudeAdjustedDistance(Game game, Entity attacker, @Nullable WeaponMounted weapon,
+          @Nullable Targetable target, int distance, boolean isStrafing) {
+        if (isStrafing || (target == null) || !usesAltitudeRange(game, weapon)
+              || !game.onTheSameBoard(attacker, target) || !game.isOnGroundMap(attacker)) {
+            return distance;
+        }
+
+        int hexesPerAltitude = hexesPerAltitude(attacker.isAirborne(), target.isAirborne());
+        if (Compute.isAirToGround(attacker, target)) {
+            // The standard distance is always 0
+            return distanceFromFlightPath(attacker, target) + (hexesPerAltitude * attacker.getAltitude());
+        } else if (Compute.isAirToAir(game, attacker, target)) {
+            // The standard distance includes 1 per level; VTOLs count as one level higher there
+            int targetAltitude = target.getAltitude() + (target.isAirborneVTOLorWIGE() ? 1 : 0);
+            return distance + ((hexesPerAltitude - 1) * Math.abs(attacker.getAltitude() - targetAltitude));
+        } else if (Compute.isGroundToAir(attacker, target)) {
+            // The standard distance includes 1 per level for weapon bays and 2 for all others
+            int standardHexesPerAltitude = attacker.usesWeaponBays() ? 1 : 2;
+            return distance + ((hexesPerAltitude - standardHexesPerAltitude) * target.getAltitude());
+        } else if (attacker.isDropping() && (target.getAltitude() == 0)) {
+            // The standard distance includes 2 per level
+            return distance + ((hexesPerAltitude - 2) * attacker.getAltitude());
+        }
+        return distance;
+    }
+
+    /** Returns the horizontal distance from the nearest hex the aircraft was in this turn to the target. */
+    private static int distanceFromFlightPath(Entity aircraft, Targetable target) {
+        List<Coords> flightPath = new ArrayList<>(aircraft.getPassedThrough());
+        flightPath.add(aircraft.getPosition());
+        List<Coords> targetHexes = new ArrayList<>(target.getSecondaryPositions().values());
+        targetHexes.add(target.getPosition());
+
+        int distance = Integer.MAX_VALUE;
+        for (Coords flightHex : flightPath) {
+            for (Coords targetHex : targetHexes) {
+                if ((flightHex != null) && (targetHex != null)) {
+                    distance = Math.min(distance, flightHex.distance(targetHex));
+                }
+            }
+        }
+        return (distance == Integer.MAX_VALUE) ? 0 : distance;
     }
 
     // endregion
@@ -216,7 +331,7 @@ public final class CombinedArmsRules {
      */
     public static double weaponBattleValueMultiplier(@Nullable Entity entity, WeaponType weaponType) {
         return flatRangeModifierBattleValueMultiplier(entity, weaponType)
-              * doubleRangeBattleValueMultiplier(entity, weaponType);
+              * longerRangeBattleValueMultiplier(entity, weaponType);
     }
 
     /**
@@ -227,7 +342,9 @@ public final class CombinedArmsRules {
      */
     public static double flatRangeModifierBattleValueMultiplier(@Nullable Entity entity, WeaponType weaponType) {
         int longRange = baseLongRange(weaponType);
-        if ((longRange <= 0) || !usesFlatRangeModifiers(entity)) {
+        // Aircraft use the standard modifiers in flight, so they do not pay for the rule
+        if ((longRange <= 0) || (entity instanceof Aero)
+              || !isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS)) {
             return 1;
         }
         if (longRange <= 9) {
@@ -240,18 +357,23 @@ public final class CombinedArmsRules {
      * @param entity     the unit carrying the weapon
      * @param weaponType the weapon
      *
-     * @return the BV multiplier for double range; 1 if the weapon does not get double range on this unit
+     * @return the BV multiplier for longer weapon ranges; 1 if the ranges of the weapon do not change on this unit
      */
-    public static double doubleRangeBattleValueMultiplier(@Nullable Entity entity, WeaponType weaponType) {
+    public static double longerRangeBattleValueMultiplier(@Nullable Entity entity, WeaponType weaponType) {
         int longRange = baseLongRange(weaponType);
         // Jumpships, WarShips and space stations never leave space
-        if ((longRange <= 0) || !canHaveDoubleRange(weaponType) || (entity instanceof Jumpship)) {
+        if ((longRange <= 0) || !canHaveLongerRange(weaponType) || (entity instanceof Jumpship)) {
             return 1;
         }
-        boolean isAircraftMissile = (entity instanceof Aero) && weaponType.hasFlag(WeaponType.F_MISSILE)
+        boolean isMissile = weaponType.hasFlag(WeaponType.F_MISSILE);
+        boolean isAircraftMissile = (entity instanceof Aero) && isMissile
               && isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE);
-        if (!isAircraftMissile && !isGeneralDoubleRange(entity, weaponType)) {
+        if (!isAircraftMissile && !isGeneralLongerRange(entity, weaponType)) {
             return 1;
+        }
+        if ((entity instanceof Aero) && !isMissile) {
+            // 1.5 times the range
+            return (longRange <= 9) ? 1.05 : 1.1;
         }
         return (longRange <= 9) ? 1.1 : 1.2;
     }
@@ -371,6 +493,16 @@ public final class CombinedArmsRules {
      */
     public static boolean canVTOLEvade(@Nullable Entity entity) {
         return isVTOLManeuverAllowed(entity, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_EVADE);
+    }
+
+    /**
+     * @param entity the moving unit
+     *
+     * @return {@code true} if this is a ground vehicle, which may not evade while the house rule for VTOLs is on
+     */
+    public static boolean isBarredFromEvading(@Nullable Entity entity) {
+        return (entity instanceof Tank) && !(entity instanceof VTOL)
+              && isActive(entity, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE);
     }
 
     private static boolean isVTOLManeuverAllowed(@Nullable Entity entity, String tacOpsOptionName) {

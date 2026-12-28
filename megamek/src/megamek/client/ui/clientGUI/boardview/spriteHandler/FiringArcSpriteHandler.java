@@ -510,14 +510,12 @@ public class FiringArcSpriteHandler extends BoardViewSpriteHandler implements IP
 
                 // set the standard ranges, depending on capital or no
                 int rangeMultiplier = weaponType.usesCapitalRangeBrackets() ? 2 : 1;
-                if (game.getBoard(firingEntity).isGround()) {
-                    rangeMultiplier *= 8;
-                }
-                rangeMultiplier *= CombinedArmsRules.weaponRangeMultiplier(weapon);
+                int hexesPerRange = game.getBoard(firingEntity).isGround() ? 8 : 1;
 
                 for (int rangeIndex = RangeType.RANGE_MINIMUM; rangeIndex <= RangeType.RANGE_EXTREME; rangeIndex++) {
                     if (maxRange >= rangeIndex) {
-                        ranges[0][rangeIndex] = WeaponType.AIRBORNE_WEAPON_RANGES[rangeIndex] * rangeMultiplier;
+                        ranges[0][rangeIndex] = hexesPerRange * CombinedArmsRules.scaleRange(weapon,
+                              WeaponType.AIRBORNE_WEAPON_RANGES[rangeIndex] * rangeMultiplier);
                     } else {
                         ranges[0][rangeIndex] = 0;
                     }

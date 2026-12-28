@@ -449,7 +449,7 @@ public class OptionsConstants {
     public static final String ADVANCED_COMBAT_TAC_OPS_RANGE = "tacops_range";
     /** House rule: range modifiers of +0/+1/+2/+4 instead of +0/+2/+4/+6. */
     public static final String ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS = "house_flat_range_modifiers";
-    /** House rule: doubles all weapon range brackets, but not minimum ranges. */
+    /** House rule: doubles weapon range brackets, but not minimum ranges; 1.5 times for guns and lasers of aircraft. */
     public static final String ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE = "house_double_weapon_range";
     /** House rule: keeps infantry small arms and support weapons at normal range when weapon ranges are doubled. */
     public static final String ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY =
@@ -457,6 +457,8 @@ public class OptionsConstants {
     /** House rule: doubles the range of missiles fired by airborne aircraft. Never exceeds double range in total. */
     public static final String ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE =
           "house_double_aircraft_missile_range";
+    /** House rule: each altitude level counts as 4 hexes of range, or 2 between aircraft. */
+    public static final String ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE = "house_altitude_range";
     /** House rule: excess flamer and machine gun damage carries over to other infantry in the hex. */
     public static final String ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER = "house_infantry_damage_spillover";
     /** House rule: damage that spills over between infantry can hit friends of the attacker. */

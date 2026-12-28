@@ -128,10 +128,10 @@ final class EmplacementFirepower {
                 int damage = (weaponType.getDamage() > 0) ? weaponType.getDamage()
                       : Math.max(1, weaponType.getRackSize());
                 boolean isIndirect = weaponType.hasIndirectFire() && !weaponType.hasFlag(WeaponType.F_ARTILLERY);
-                int rangeMultiplier = CombinedArmsRules.weaponRangeMultiplier(mounted);
                 weapons.add(new WeaponReach(damage, Math.max(0, weaponType.getMinimumRange()),
-                      weaponType.getShortRange() * rangeMultiplier, weaponType.getMediumRange() * rangeMultiplier,
-                      weaponType.getLongRange() * rangeMultiplier, isIndirect));
+                      CombinedArmsRules.scaleRange(mounted, weaponType.getShortRange()),
+                      CombinedArmsRules.scaleRange(mounted, weaponType.getMediumRange()),
+                      CombinedArmsRules.scaleRange(mounted, weaponType.getLongRange()), isIndirect));
             }
         }
         return weapons;

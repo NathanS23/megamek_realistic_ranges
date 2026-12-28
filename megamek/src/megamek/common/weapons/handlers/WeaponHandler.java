@@ -2070,7 +2070,8 @@ public class WeaponHandler implements AttackHandler, Serializable {
         target = this.game.getTarget(this.weaponAttackAction.getTargetType(), this.weaponAttackAction.getTargetId());
         gameManager = twGameManager;
         subjectId = getAttackerId();
-        nRange = Compute.effectiveDistance(this.game, attackingEntity, target);
+        nRange = Compute.effectiveDistance(this.game, attackingEntity, weapon, target,
+              weaponAttackAction.isStrafing());
         if (target instanceof Mek) {
             throughFront = Compute.isThroughFrontHex(attackingEntity.getPosition(), (Entity) target);
         } else {

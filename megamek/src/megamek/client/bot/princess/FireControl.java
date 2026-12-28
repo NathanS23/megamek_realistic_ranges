@@ -904,6 +904,23 @@ public class FireControl {
         return distance;
     }
 
+    /** Adds the extra range from the altitude range house rule to a distance from {@code guessDistance}. */
+    private static int addAltitudeRange(final int distance, final EntityState shooterState, final Targetable target,
+          final EntityState targetState, final WeaponMounted weapon, final Game game) {
+        if (!CombinedArmsRules.usesAltitudeRange(game, weapon) || !game.getBoard(target).isGround()) {
+            return distance;
+        }
+        int hexesPerAltitude = CombinedArmsRules.hexesPerAltitude(shooterState.isAirborne(),
+              targetState.isAirborne());
+        if (shooterState.isAirborne() && targetState.isAirborne()) {
+            int altitudeDifference = Math.abs(shooterState.getAltitude() - targetState.getAltitude());
+            return distance + ((hexesPerAltitude - 1) * altitudeDifference);
+        } else if (targetState.isAirborneAero() && !shooterState.isAero()) {
+            return distance + ((hexesPerAltitude - 2) * target.getAltitude());
+        }
+        return distance;
+    }
+
     ToHitData guessToHitModifierForWeapon(final Entity shooter,
           @Nullable EntityState shooterState,
           final Targetable target,
@@ -972,7 +989,8 @@ public class FireControl {
         }
 
         // Check range.
-        int distance = guessDistance(shooter, shooterState, target, targetState, game);
+        int distance = addAltitudeRange(guessDistance(shooter, shooterState, target, targetState, game),
+              shooterState, target, targetState, weapon, game);
         // Water restricts fire in both directions, and a weapon that can fire underwater does so with a
         // shortened range table (TW p.107-109). The server enforces this from the shooter's real location
         // status; the estimate has to predict it from the hypothetical position, or every submerged hex
@@ -1407,6 +1425,22 @@ public class FireControl {
 
         // Get general modifiers.
         toHit.append(guessToHitModifierHelperForAnyAttack(shooter, shooterState, target, targetState, 0, game));
+
+        // Under the altitude range house rule, a strike is made at a range that depends on altitude
+        if (CombinedArmsRules.usesAltitudeRange(game, weapon) && game.getBoard(target).isGround()) {
+            int altitude = (flightPath == null) ? shooterState.getAltitude() : flightPath.getFinalAltitude();
+            int distance = CombinedArmsRules.hexesPerAltitude(true, false) * altitude;
+            int range = RangeType.rangeBracket(distance, weapon.getType().getATRanges(weapon), true, false);
+            if ((range == RangeType.RANGE_OUT) || (range > weapon.getType().getMaxRange(weapon, firingAmmo))) {
+                return new ToHitData(TH_OUT_OF_RANGE);
+            } else if (range == RangeType.RANGE_MEDIUM) {
+                toHit.addModifier(TH_MEDIUM_RANGE);
+            } else if (range == RangeType.RANGE_LONG) {
+                toHit.addModifier(TH_LONG_RANGE);
+            } else if (range == RangeType.RANGE_EXTREME) {
+                toHit.addModifier(TH_EXTREME_RANGE);
+            }
+        }
 
         // Additional penalty due to strike attack
         toHit.addModifier(TH_AIR_STRIKE);

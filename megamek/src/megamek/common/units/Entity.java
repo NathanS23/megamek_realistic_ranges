@@ -17784,16 +17784,16 @@ public abstract class Entity extends TurnOrdered
 
             if (isAirborne()) {
                 int rangeMultiplier = type.usesCapitalRangeBrackets() ? 2 : 1;
-                rangeMultiplier *= isAirborneAeroOnGroundMap() ? 8 : 1;
-
-                range = WeaponType.AIRBORNE_WEAPON_RANGES[type.getMaxRange(weapon)] * rangeMultiplier;
+                range = CombinedArmsRules.scaleRange(weapon,
+                      WeaponType.AIRBORNE_WEAPON_RANGES[type.getMaxRange(weapon)] * rangeMultiplier);
+                range *= isAirborneAeroOnGroundMap() ? 8 : 1;
             } else {
                 range = (game != null && gameOptions()
                         .booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE) ?
                          type.getExtremeRange() :
                          type.getLongRange());
+                range = CombinedArmsRules.scaleRange(weapon, range);
             }
-            range *= CombinedArmsRules.weaponRangeMultiplier(weapon);
 
             if (range > maxRange) {
                 maxRange = range;

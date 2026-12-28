@@ -602,7 +602,7 @@ public class WeaponFireInfo {
                 int maxRange = game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)
                       ? weaponType.getExtremeRange()
                       : weaponType.getLongRange();
-                maxRange *= CombinedArmsRules.weaponRangeMultiplier(bayWeapon);
+                maxRange = CombinedArmsRules.scaleRange(weapon, maxRange);
                 int targetDistance = getShooter().getPosition().distance(getTarget().getPosition());
                 if (shooter.isAirborne() && target.isAirborne()) {
                     targetDistance /= 16;

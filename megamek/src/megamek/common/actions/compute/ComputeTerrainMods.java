@@ -109,7 +109,7 @@ public class ComputeTerrainMods {
           boolean isPointBlankShot, boolean underWater) {
         return compileTerrainAndLosToHitMods(game, attacker, target, targetType, aElev, tElev, targEl, distance, los,
               toHit, losMods, eiPilotStatus, weaponType, weapon, weaponId, ammoType, ammo, isAttackerInfantry,
-              inSameBuilding, isIndirect, isPointBlankShot, underWater, null);
+              inSameBuilding, isIndirect, isPointBlankShot, underWater, null, false);
     }
 
     /**
@@ -120,12 +120,13 @@ public class ComputeTerrainMods {
      * compute that list once and pass it in.
      *
      * @param allECMInfo Precomputed ECM information for all game entities, or {@code null} to compute it on demand
+     * @param isStrafing flag that indicates whether this is a strafing attack
      */
     public static ToHitData compileTerrainAndLosToHitMods(Game game, Entity attacker, Targetable target, int targetType,
           int aElev, int tElev, int targEl, int distance, LosEffects los, ToHitData toHit, ToHitData losMods,
           int eiPilotStatus, WeaponType weaponType, WeaponMounted weapon, int weaponId, AmmoType ammoType,
           AmmoMounted ammo, boolean isAttackerInfantry, boolean inSameBuilding, boolean isIndirect,
-          boolean isPointBlankShot, boolean underWater, @Nullable List<ECMInfo> allECMInfo) {
+          boolean isPointBlankShot, boolean underWater, @Nullable List<ECMInfo> allECMInfo, boolean isStrafing) {
 
         if (attacker == null || target == null) {
             // Can't handle these attacks without a valid attacker and target
@@ -149,7 +150,7 @@ public class ComputeTerrainMods {
 
         if (((los.getThruBldg() == null) || !los.getTargetPosition().equals(attacker.getPosition())) &&
               ((weaponType != null) && !isBombAttack && !isADA) && (weaponId > WeaponType.WEAPON_NA)) {
-            toHit.append(Compute.getRangeMods(game, attacker, weapon, ammo, target, allECMInfo));
+            toHit.append(Compute.getRangeMods(game, attacker, weapon, ammo, target, allECMInfo, isStrafing));
         }
 
         // add in LOS mods that we've been keeping

@@ -41,6 +41,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -72,6 +73,7 @@ import megamek.common.units.Dropship;
 import megamek.common.units.Entity;
 import megamek.common.units.EntityMovementMode;
 import megamek.common.units.EntityMovementType;
+import megamek.common.units.IBomber;
 import megamek.common.units.Infantry;
 import megamek.common.units.Mek;
 import megamek.common.units.Tank;
@@ -255,7 +257,148 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
 
         enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
         assertEquals(2, CombinedArmsRules.weaponRangeMultiplier(srm), "the two options do not stack");
-        assertEquals(2, CombinedArmsRules.weaponRangeMultiplier(laser));
+        assertEquals(1.5, CombinedArmsRules.weaponRangeMultiplier(laser), "only missiles are doubled on aircraft");
+        fighter.setAltitude(0);
+        assertEquals(1.5, CombinedArmsRules.weaponRangeMultiplier(laser), "also after landing");
+
+        VTOL vtol = deploy(new VTOL(), 0, ATTACKER_HEX);
+        assertEquals(2, CombinedArmsRules.weaponRangeMultiplier(
+              addWeapon(vtol, "ISMediumLaser", null, VTOL.LOC_FRONT)), "VTOLs are ground units");
+    }
+
+    @Test
+    void generalOptionDoublesAircraftMissilesAndRaisesOtherAircraftRangesByHalf() throws Exception {
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 5);
+        WeaponMounted lrm = addWeapon(fighter, "ISLRM20", "IS Ammo LRM-20", AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted autocannon = addWeapon(fighter, "ISAC10", "IS Ammo AC/10", AeroSpaceFighter.LOC_NOSE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+
+        assertEquals(12, lrm.getType().getATRanges(lrm)[1]);
+        int[] ranges = autocannon.getType().getATRanges(autocannon);
+        assertArrayEquals(new int[] { 9, 18, 30, 38 }, Arrays.copyOfRange(ranges, 1, 5));
+        assertEquals(1.2, CombinedArmsRules.weaponBattleValueMultiplier(fighter, lrm.getType()), 1e-9);
+        assertEquals(1.1, CombinedArmsRules.weaponBattleValueMultiplier(fighter, autocannon.getType()), 1e-9);
+        WeaponMounted laser = addWeapon(fighter, "ISMediumLaser", null, AeroSpaceFighter.LOC_NOSE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+        assertEquals(1.05, CombinedArmsRules.weaponBattleValueMultiplier(fighter, laser.getType()), 1e-9);
+
+        for (int range = 1; range <= 50; range++) {
+            int baseRange = CombinedArmsRules.toBaseRange(laser, range);
+            assertTrue(CombinedArmsRules.scaleRange(laser, baseRange) >= range, "range " + range);
+            assertTrue(CombinedArmsRules.scaleRange(laser, baseRange - 1) < range, "range " + range);
+        }
+    }
+
+    @Test
+    void artilleryRangeAndValueDoNotChange() throws Exception {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        for (String artillery : List.of("ISLongTom", "ISSniper", "ISThumper", "ISArrowIV")) {
+            WeaponMounted weapon = addWeapon(mek, artillery, null, Mek.LOC_CENTER_TORSO);
+            assertEquals(1, CombinedArmsRules.weaponRangeMultiplier(weapon), artillery);
+            assertEquals(1, CombinedArmsRules.weaponBattleValueMultiplier(mek, weapon.getType()), 1e-9, artillery);
+        }
+    }
+
+    private AeroSpaceFighter fighter(int ownerId, Coords position, int altitude) {
+        AeroSpaceFighter fighter = deploy(new AeroSpaceFighter(), ownerId, position);
+        fighter.setAltitude(altitude);
+        return fighter;
+    }
+
+    @Test
+    void altitudeAddsFourHexesBetweenAirAndGround() throws Exception {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(1, ATTACKER_HEX.translated(0, 4), 3);
+        WeaponMounted groundLaser = addWeapon(mek, "ISLargeLaser", null, Mek.LOC_CENTER_TORSO);
+        WeaponMounted laser = addWeapon(fighter, "ISMediumLaser", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted lrm = addWeapon(fighter, "ISLRM10", "IS Ammo LRM-10", AeroSpaceFighter.LOC_NOSE);
+
+        assertEquals(10, Compute.effectiveWeaponDistance(game, mek, groundLaser, fighter), "option is off");
+        assertEquals(0, Compute.effectiveWeaponDistance(game, fighter, laser, mek), "option is off");
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
+        assertEquals(16, Compute.effectiveWeaponDistance(game, mek, groundLaser, fighter));
+        assertEquals(16, Compute.effectiveWeaponDistance(game, fighter, laser, mek));
+        assertEquals(16, Compute.effectiveWeaponDistance(game, fighter, lrm, mek));
+        assertEquals(0, Compute.effectiveDistance(game, fighter, mek), "distances without a weapon do not change");
+
+        fighter.getPassedThrough().add(ATTACKER_HEX);
+        assertEquals(12, Compute.effectiveWeaponDistance(game, fighter, laser, mek), "nearest point of the path");
+    }
+
+    @Test
+    void altitudeDifferenceCountsInAirToAirCombat() throws Exception {
+        AeroSpaceFighter attacker = fighter(0, ATTACKER_HEX, 3);
+        AeroSpaceFighter target = fighter(1, TARGET_HEX, 5);
+        WeaponMounted laser = addWeapon(attacker, "ISMediumLaser", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted lrm = addWeapon(attacker, "ISLRM10", "IS Ammo LRM-10", AeroSpaceFighter.LOC_NOSE);
+        // Up to 16 hexes on a ground map count as 1 hex between aircraft
+        assertEquals(1 + 2, Compute.effectiveWeaponDistance(game, attacker, laser, target));
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
+        assertEquals(1 + 4, Compute.effectiveWeaponDistance(game, attacker, laser, target));
+        assertEquals(1 + 4, Compute.effectiveWeaponDistance(game, attacker, lrm, target));
+    }
+
+    @Test
+    void altitudeRangeSparesStrafingAndBombs() throws Exception {
+        BipedMek mek = mek(1, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 3);
+        WeaponMounted laser = addWeapon(fighter, "ISMediumLaser", null, AeroSpaceFighter.LOC_NOSE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
+
+        assertEquals(12, Compute.effectiveWeaponDistance(game, fighter, laser, mek, false));
+        assertEquals(0, Compute.effectiveWeaponDistance(game, fighter, laser, mek, true), "strafing");
+        for (String bombAttack : List.of(IBomber.DIVE_BOMB_ATTACK, IBomber.ALT_BOMB_ATTACK)) {
+            WeaponMounted bomb = addWeapon(fighter, bombAttack, null, AeroSpaceFighter.LOC_NOSE);
+            assertEquals(0, Compute.effectiveWeaponDistance(game, fighter, bomb, mek), bombAttack);
+        }
+    }
+
+    @Test
+    void altitudeRangeReachesTheToHitNumberOfAStrikeAttack() throws Exception {
+        BipedMek mek = mek(1, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 3);
+        fighter.getPassedThrough().add(ATTACKER_HEX.translated(3));
+        fighter.getPassedThrough().add(ATTACKER_HEX);
+        WeaponMounted laser = addWeapon(fighter, "ISLargeLaser", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponAttackAction attack = new WeaponAttackAction(fighter.getId(), mek.getId(),
+              fighter.getEquipmentNum(laser));
+        int standardToHit = attack.toHit(game).getValue();
+        assertTrue(standardToHit < ToHitData.AUTOMATIC_FAIL, attack.toHit(game).getDesc());
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
+        assertEquals(standardToHit + 2, attack.toHit(game).getValue(), "12 hexes is medium range");
+    }
+
+    @Test
+    void altitudeRangeGivesNoFalseC3Bonus() throws Exception {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        AeroSpaceFighter target = fighter(1, ATTACKER_HEX.translated(0, 4), 3);
+        WeaponMounted laser = addWeapon(mek, "ISERLargeLaser", null, Mek.LOC_CENTER_TORSO);
+        // 10 hexes is medium range, 16 is long range
+        assertEquals(2, Compute.getRangeMods(game, mek, laser, null, target).getValue());
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
+        assertEquals(4, Compute.getRangeMods(game, mek, laser, null, target).getValue());
+    }
+
+    @Test
+    void airborneAttackersKeepTheStandardRangeModifiers() throws Exception {
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 5);
+        WeaponMounted laser = addWeapon(fighter, "ISLargeLaser", null, AeroSpaceFighter.LOC_NOSE);
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        VTOL vtol = deploy(new VTOL(), 0, ATTACKER_HEX);
+        vtol.setMovementMode(EntityMovementMode.VTOL);
+        vtol.setElevation(3);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+
+        assertArrayEquals(new int[] { 0, 2, 4, 6 }, rangeModifiers(fighter));
+        assertArrayEquals(new int[] { 0, 1, 2, 4 }, rangeModifiers(mek));
+        assertArrayEquals(new int[] { 0, 1, 2, 4 }, rangeModifiers(vtol), "VTOLs have elevation, not altitude");
+        assertEquals(1, CombinedArmsRules.weaponBattleValueMultiplier(fighter, laser.getType()), 1e-9);
+        assertEquals(1.15, CombinedArmsRules.weaponBattleValueMultiplier(mek, laser.getType()), 1e-9);
     }
 
     @Test
@@ -451,6 +594,24 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
         assertTrue(path.isMoveLegal());
         assertEquals(EntityMovementType.MOVE_VTOL_RUN, path.getLastStepMovementType());
         assertTrue(path.getLastStep().isEvading());
+        assertEquals(1, vtol.getEvasionBonus(), "the same as for Meks");
+    }
+
+    @Test
+    void groundVehiclesCannotEvadeWhileVtolsCan() {
+        Tank tank = tank(50, EntityMovementMode.TRACKED, 0, ATTACKER_HEX);
+        tank.setOriginalWalkMP(4);
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_EVADE,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SPRINT);
+        MovePath standardPath = new MovePath(game, tank);
+        standardPath.addStep(MoveStepType.EVADE);
+        assertTrue(standardPath.isMoveLegal(), "standard MegaMek allows it");
+
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE);
+        MovePath path = new MovePath(game, tank);
+        path.addStep(MoveStepType.EVADE);
+        assertFalse(path.isMoveLegal());
+        assertEquals(tank.getRunMP(), tank.getSprintMP(), "no sprint either");
     }
 
     // endregion

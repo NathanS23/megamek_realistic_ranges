@@ -460,7 +460,7 @@ public final class EmplacementDeployment {
         for (Mounted<?> weapon : emplacement.getWeaponList()) {
             if (weapon.getType() instanceof WeaponType weaponType) {
                 longest = Math.max(longest,
-                      weaponType.getLongRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
+                      CombinedArmsRules.scaleRange(weapon, weaponType.getLongRange()));
             }
         }
         if (longest == 0) {

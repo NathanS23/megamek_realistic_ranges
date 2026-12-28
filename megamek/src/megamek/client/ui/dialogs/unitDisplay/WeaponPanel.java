@@ -1890,11 +1890,13 @@ public class WeaponPanel extends PicMap implements ListSelectionListener, Action
         }
 
         if (CombinedArmsRules.weaponRangeMultiplier(mounted) > 1) {
-            wShortR.setText(doubleRangeText(wShortR.getText()));
-            wMedR.setText(doubleRangeText(wMedR.getText()));
-            wLongR.setText(doubleRangeText(wLongR.getText()));
+            final WeaponMounted displayedWeapon = mounted;
+            IntUnaryOperator scale = range -> CombinedArmsRules.scaleRange(displayedWeapon, range);
+            wShortR.setText(scaleRangeText(wShortR.getText(), scale));
+            wMedR.setText(scaleRangeText(wMedR.getText(), scale));
+            wLongR.setText(scaleRangeText(wLongR.getText(), scale));
             if (!mounted.isInBearingsOnlyMode()) {
-                wExtR.setText(doubleRangeText(wExtR.getText()));
+                wExtR.setText(scaleRangeText(wExtR.getText(), scale));
             }
         }
 
@@ -2198,21 +2200,23 @@ public class WeaponPanel extends PicMap implements ListSelectionListener, Action
     } // End private void updateRangeDisplayForAmmo( AmmoType )
 
     /**
-     * Doubles a displayed range bracket for the double range house rules: "8 - 14" becomes "15 - 28" and the
-     * single-hex bracket "2" becomes "3 - 4".
+     * Scales a displayed range bracket for the longer range house rules. When doubled, "8 - 14" becomes "15 - 28" and
+     * the single-hex bracket "2" becomes "3 - 4".
      *
      * @param rangeText the displayed bracket
+     * @param scale     converts a normal range to the one to show
      *
-     * @return the doubled bracket; the text itself if it shows no range
+     * @return the scaled bracket; the text itself if it shows no range
      */
-    static String doubleRangeText(String rangeText) {
+    static String scaleRangeText(String rangeText, IntUnaryOperator scale) {
         Matcher matcher = RANGE_TEXT.matcher(rangeText);
         if (!matcher.matches()) {
             return rangeText;
         }
         int nearest = Integer.parseInt(matcher.group(1));
         int farthest = (matcher.group(2) == null) ? nearest : Integer.parseInt(matcher.group(2));
-        return (farthest == 0) ? rangeText : ((nearest * 2) - 1) + " - " + (farthest * 2);
+        return (farthest == 0) ? rangeText
+              : (scale.applyAsInt(nearest - 1) + 1) + " - " + scale.applyAsInt(farthest);
     }
 
     private void updateAttackValues(WeaponMounted weapon, AmmoMounted ammo) {

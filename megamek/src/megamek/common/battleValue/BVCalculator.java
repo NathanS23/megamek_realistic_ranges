@@ -897,10 +897,10 @@ public abstract class BVCalculator {
                     weaponBV *= flatRangeFactor;
                     calculation += " x " + formatForReport(flatRangeFactor) + " (Flat Range)";
                 }
-                double doubleRangeFactor = CombinedArmsRules.doubleRangeBattleValueMultiplier(entity, weaponType);
-                if (doubleRangeFactor != 1) {
-                    weaponBV *= doubleRangeFactor;
-                    calculation += " x " + formatForReport(doubleRangeFactor) + " (2x Range)";
+                double longerRangeFactor = CombinedArmsRules.longerRangeBattleValueMultiplier(entity, weaponType);
+                if (longerRangeFactor != 1) {
+                    weaponBV *= longerRangeFactor;
+                    calculation += " x " + formatForReport(longerRangeFactor) + " (Longer Range)";
                 }
             }
         }

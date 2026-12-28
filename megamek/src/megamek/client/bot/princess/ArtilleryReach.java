@@ -161,7 +161,7 @@ public final class ArtilleryReach {
             } else {
                 WeaponType weaponType = weapon.getType();
                 range = useExtremeRange ? weaponType.getExtremeRange() : weaponType.getLongRange();
-                range *= CombinedArmsRules.weaponRangeMultiplier(weapon);
+                range = CombinedArmsRules.scaleRange(weapon, range);
             }
             maxRange = Math.max(maxRange, range);
         }

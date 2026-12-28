@@ -366,7 +366,7 @@ final class TownLegPlanner {
         for (WeaponMounted weapon : unit.getWeaponList()) {
             if (weapon.getType() instanceof WeaponType weaponType) {
                 leash = Math.max(leash,
-                      weaponType.getMediumRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
+                      CombinedArmsRules.scaleRange(weapon, weaponType.getMediumRange()));
             }
         }
         return leash;

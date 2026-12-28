@@ -1434,6 +1434,20 @@ public class Compute {
      */
     public static ToHitData getRangeMods(Game game, Entity attackingEntity, WeaponMounted weapon, AmmoMounted ammo,
           Targetable target, @Nullable List<ECMInfo> allECMInfo) {
+        return getRangeMods(game, attackingEntity, weapon, ammo, target, allECMInfo, false);
+    }
+
+    /**
+     * Same as {@link #getRangeMods(Game, Entity, WeaponMounted, AmmoMounted, Targetable, List)}, but also takes
+     * whether this is a strafing attack, which the altitude range house rule does not affect.
+     *
+     * @param allECMInfo Precomputed ECM information for all game entities, or {@code null} to compute it on demand
+     * @param isStrafing Whether this is a strafing attack
+     *
+     * @return the modifiers
+     */
+    public static ToHitData getRangeMods(Game game, Entity attackingEntity, WeaponMounted weapon, AmmoMounted ammo,
+          Targetable target, @Nullable List<ECMInfo> allECMInfo, boolean isStrafing) {
         WeaponType weaponType = weapon.getType();
         int[] weaponRanges = weaponType.getRanges(weapon, ammo);
         boolean isAttackerInfantry = (attackingEntity instanceof Infantry);
@@ -1602,7 +1616,7 @@ public class Compute {
         }
 
         // determine base distance & range bracket
-        int distance = effectiveWeaponDistance(game, attackingEntity, weapon, target);
+        int distance = effectiveWeaponDistance(game, attackingEntity, weapon, target, isStrafing);
         int range = RangeType.rangeBracket(distance, weaponRanges, useExtremeRange, useLOSRange);
 
         // Additional checks for LOS range and some weapon types, TO 85
@@ -1694,9 +1708,10 @@ public class Compute {
             return new ToHitData(TargetRoll.IMPOSSIBLE, Messages.getString("WeaponAttackAction.NoIndirectWithLOS"));
         }
 
-        int c3dist = Compute.effectiveDistance(game, c3spotter, target, false);
+        // Without a spotter these are the attacker's own distance, so they must count altitude the same way
+        int c3dist = effectiveDistance(game, c3spotter, weapon, target, isStrafing);
 
-        int c3ecmDist = Compute.effectiveDistance(game, c3spotterWithECM, target, false);
+        int c3ecmDist = effectiveDistance(game, c3spotterWithECM, weapon, target, isStrafing);
 
         // C3 can't benefit from LOS range.
         int c3range = RangeType.rangeBracketC3(c3dist, distance, weaponRanges, useExtremeRange, false);
@@ -2051,6 +2066,21 @@ public class Compute {
      */
     public static int effectiveWeaponDistance(final Game game, final Entity weaponEntity,
           final WeaponMounted weapon, final Targetable target) {
+        return effectiveWeaponDistance(game, weaponEntity, weapon, target, false);
+    }
+
+    /**
+     * Same as {@link #effectiveWeaponDistance(Game, Entity, WeaponMounted, Targetable)}, but also takes whether this
+     * is a strafing attack, which the altitude range house rule does not affect.
+     */
+    public static int effectiveWeaponDistance(final Game game, final Entity weaponEntity,
+          final WeaponMounted weapon, final Targetable target, final boolean isStrafing) {
+        int distance = standardWeaponDistance(game, weaponEntity, weapon, target);
+        return CombinedArmsRules.altitudeAdjustedDistance(game, weaponEntity, weapon, target, distance, isStrafing);
+    }
+
+    private static int standardWeaponDistance(final Game game, final Entity weaponEntity,
+          final WeaponMounted weapon, final Targetable target) {
         Coords weaponFiringPos = weaponEntity.getWeaponFiringPosition(weapon);
 
         if (weaponFiringPos != null && !weaponFiringPos.equals(weaponEntity.getPosition())) {
@@ -2099,6 +2129,21 @@ public class Compute {
     public static int effectiveDistance(final Game game, final Entity attacker,
           final @Nullable Targetable target) {
         return Compute.effectiveDistance(game, attacker, target, false);
+    }
+
+    /**
+     * Finds the effective distance for an attack with the given weapon. This differs from the distance without a
+     * weapon only when the altitude range house rule is on.
+     *
+     * @param weapon     the weapon being fired, or {@code null} if there is none
+     * @param isStrafing whether this is a strafing attack
+     *
+     * @return the effective distance
+     */
+    public static int effectiveDistance(final Game game, final Entity attacker, final @Nullable WeaponMounted weapon,
+          final @Nullable Targetable target, final boolean isStrafing) {
+        int distance = effectiveDistance(game, attacker, target, false);
+        return CombinedArmsRules.altitudeAdjustedDistance(game, attacker, weapon, target, distance, isStrafing);
     }
 
     /**

@@ -325,6 +325,7 @@ final class GameOptionsPresentation {
               OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE,
               OptionsConstants.ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES,
               OptionsConstants.ADVANCED_COMBAT_TAC_OPS_LOS1,
               OptionsConstants.ADVANCED_COMBAT_TAC_OPS_PARTIAL_COVER,

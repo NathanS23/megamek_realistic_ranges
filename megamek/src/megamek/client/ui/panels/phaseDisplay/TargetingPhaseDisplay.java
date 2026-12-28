@@ -888,7 +888,7 @@ public class TargetingPhaseDisplay extends AttackPhaseDisplay implements ListSel
                 clientgui.getUnitDisplay().wPan.setTarget(target, null);
 
                 Mounted<?> weapon = attacker.getEquipment(weaponId);
-                int effectiveDistance = Compute.effectiveDistance(game, attacker, target);
+                int effectiveDistance = Compute.effectiveDistance(game, attacker, selectedWeapon, target, false);
                 String distanceText = Integer.toString(effectiveDistance);
                 if (!game.onConnectedBoards(attacker, target)) {
                     distanceText = "Unreachable";

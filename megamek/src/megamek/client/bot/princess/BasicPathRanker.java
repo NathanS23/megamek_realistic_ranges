@@ -1571,7 +1571,7 @@ public class BasicPathRanker extends PathRanker {
         for (WeaponMounted weapon : unit.getWeaponList()) {
             if (weapon.getType().hasFlag(WeaponType.F_TAG) && !weapon.isDestroyed()) {
                 range = Math.max(range,
-                      weapon.getType().getLongRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
+                      CombinedArmsRules.scaleRange(weapon, weapon.getType().getLongRange()));
             }
         }
         return range;
@@ -1588,7 +1588,7 @@ public class BasicPathRanker extends PathRanker {
         for (WeaponMounted weapon : unit.getWeaponList()) {
             if (weapon.getType().hasFlag(WeaponType.F_TAG) && !weapon.isDestroyed()) {
                 shortRange = Math.max(shortRange,
-                      weapon.getType().getShortRange() * CombinedArmsRules.weaponRangeMultiplier(weapon));
+                      CombinedArmsRules.scaleRange(weapon, weapon.getType().getShortRange()));
             }
         }
         return shortRange;

@@ -4698,7 +4698,7 @@ public class Princess extends BotClient {
 
             for (WeaponMounted weapon : supporter.getTotalWeaponList()) {
                 // Ignore weapons outside of viable long range; does not apply to bombs.
-                int longRange = weapon.getType().getLongRange() * CombinedArmsRules.weaponRangeMultiplier(weapon);
+                int longRange = CombinedArmsRules.scaleRange(weapon, weapon.getType().getLongRange());
                 if (supporterPosition.distance(location) > longRange + supporter.getRunMP()
                       && !weapon.isGroundBomb()) {
                     continue;

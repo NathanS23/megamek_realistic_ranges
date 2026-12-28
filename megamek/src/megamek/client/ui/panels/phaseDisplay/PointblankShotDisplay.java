@@ -743,9 +743,9 @@ public class PointblankShotDisplay extends FiringDisplay {
                       WeaponAttackAction.UNASSIGNED, WeaponAttackAction.UNASSIGNED);
                 clientgui.getUnitDisplay().wPan.setTarget(target, null);
             }
-            int effectiveDistance = Compute.effectiveDistance(game, currentEntity(), target);
-            clientgui.getUnitDisplay().wPan.wRangeR.setText("" + effectiveDistance);
             WeaponMounted m = currentEntity().getWeapon(weaponId);
+            int effectiveDistance = Compute.effectiveDistance(game, currentEntity(), m, target, false);
+            clientgui.getUnitDisplay().wPan.wRangeR.setText("" + effectiveDistance);
             // If we have a Centurion Weapon System selected, we may need to
             // update ranges.
             if (m.getType().hasFlag(WeaponType.F_CWS)) {

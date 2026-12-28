@@ -2258,6 +2258,7 @@ public class MoveStep implements Serializable {
         // check for evasion
         if (type == MoveStepType.EVADE) {
             if (entity.hasHipCrit() ||
+                CombinedArmsRules.isBarredFromEvading(entity) ||
                 (entity.getMovementMode() == EntityMovementMode.WIGE &&
                  (entity instanceof LandAirMek || entity instanceof ProtoMek) &&
                  getClearance() > 0)) {

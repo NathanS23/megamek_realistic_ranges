@@ -1979,10 +1979,10 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
                       Entity.LOC_NONE, AimingMode.NONE, false);
                 clientgui.getUnitDisplay().wPan.setTarget(target, null);
             }
-            int effectiveDistance = Compute.effectiveDistance(game, attacker, target);
+            WeaponMounted wm = clientgui.getUnitDisplay().wPan.getSelectedWeapon();
+            int effectiveDistance = Compute.effectiveDistance(game, attacker, wm, target, isStrafing);
             clientgui.getUnitDisplay().wPan.wRangeR.setText("" + effectiveDistance);
 
-            WeaponMounted wm = clientgui.getUnitDisplay().wPan.getSelectedWeapon();
             if (wm != null) {
                 // If we have a Centurion Weapon System selected, we may need to
                 // update ranges.

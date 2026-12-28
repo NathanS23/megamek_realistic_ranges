@@ -97,6 +97,7 @@ import megamek.common.board.BoardLocation;
 import megamek.common.board.BridgeConstruction;
 import megamek.common.board.Coords;
 import megamek.common.board.ElevationOption;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.enums.MoveStepType;
@@ -4177,7 +4178,8 @@ public class MovementDisplay extends ActionPhaseDisplay {
             return;
         }
 
-        setEvadeEnabled((cmd.getLastStepMovementType() != EntityMovementType.MOVE_JUMP) &&
+        setEvadeEnabled(!CombinedArmsRules.isBarredFromEvading(currentEntity) &&
+                        (cmd.getLastStepMovementType() != EntityMovementType.MOVE_JUMP) &&
                         (cmd.getLastStepMovementType() != EntityMovementType.MOVE_SPRINT) &&
                         (cmd.getLastStepMovementType() != EntityMovementType.MOVE_VTOL_SPRINT));
     }

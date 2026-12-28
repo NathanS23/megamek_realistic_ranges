@@ -208,6 +208,7 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES, false);
