@@ -49,7 +49,6 @@ import megamek.common.ToHitData;
 import megamek.common.actions.SuicideImplantsAttackAction;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
-import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.HitDamageType;
 import megamek.common.equipment.*;
@@ -2641,7 +2640,7 @@ public class TWDamageManager implements IDamageManager {
         int entityId = infantry.getId();
         boolean damageIS = mods.damageIS;
         Report report;
-        double originalDamage = damage;
+        int incomingDamage = damage;
         int excessDamage = 0;
 
         // Track initial trooper count for suicide implant reactive damage (IO pg 83)
@@ -2661,8 +2660,7 @@ public class TWDamageManager implements IDamageManager {
         }
         if (hit.getSpilledDamage() > 0) {
             // The damage was rounded up to a whole number; correct for that so that spillover never adds damage
-            damage = (int) Math.max(1, Math.round(damage * hit.getSpilledDamage() / originalDamage));
-            originalDamage = hit.getSpilledDamage();
+            damage = (int) Math.max(1, Math.round(damage * hit.getSpilledDamage() / incomingDamage));
         }
         int adjustedDamage = damage;
 
@@ -2850,58 +2848,11 @@ public class TWDamageManager implements IDamageManager {
             }
         }
 
-        if ((excessDamage > 0) && hit.isSpillsOverToInfantry() && CombinedArmsRules.usesInfantryDamageSpillover(game)) {
-            // Undo this unit's own damage modifiers (open terrain, armor); the next unit applies those that fit it
-            spillOverToNextInfantry(reportVec, infantry, hit, excessDamage * originalDamage / adjustedDamage,
-                  damageType);
+        // The share of the burst that was not needed here goes on to other infantry. It is given in raw points, which
+        // undoes the modifiers of this unit (armor, cover, open terrain); the weapon handler applies it (house rule).
+        if (excessDamage > 0) {
+            hit.setRemainingBurst(hit.getRawBurst() * excessDamage / adjustedDamage);
         }
-    }
-
-    /**
-     * Applies flamer or machine gun damage left over from a destroyed conventional infantry unit to the next one in the
-     * same hex and at the same elevation (house rule). If that one is destroyed as well, the rest carries on again.
-     */
-    private void spillOverToNextInfantry(Vector<Report> reportVec, ConvInfantry destroyedInfantry, HitData hit,
-          double spilledDamage, DamageType damageType) {
-        if (destroyedInfantry.getPosition() == null) {
-            return;
-        }
-        int damage = (int) Math.ceil(spilledDamage);
-        Entity attacker = game.getEntity(hit.getAttackerId());
-        for (Entity entity : game.getEntitiesVector(destroyedInfantry.getPosition(), destroyedInfantry.getBoardId())) {
-            if (!(entity instanceof ConvInfantry nextInfantry) || !canReceiveSpillover(nextInfantry, destroyedInfantry,
-                  attacker)) {
-                continue;
-            }
-            Report report = new Report(6107);
-            report.subject = nextInfantry.getId();
-            report.indent(2);
-            report.add(damage);
-            report.addDesc(nextInfantry);
-            reportVec.addElement(report);
-
-            HitData nextHit = nextInfantry.rollHitLocation(ToHitData.HIT_NORMAL, ToHitData.SIDE_FRONT);
-            nextHit.setGeneralDamageType(hit.getGeneralDamageType());
-            nextHit.setHeatWeapon(hit.getHeatWeapon());
-            nextHit.setAttackerId(hit.getAttackerId());
-            nextHit.setSpillsOverToInfantry(true);
-            nextHit.setSpilledDamage(spilledDamage);
-            damageEntity(nextInfantry, nextHit, damage, false, damageType, false, false, true, false, false, reportVec);
-            manager.creditKill(nextInfantry, attacker);
-            return;
-        }
-    }
-
-    private boolean canReceiveSpillover(ConvInfantry candidate, ConvInfantry destroyedInfantry, Entity attacker) {
-        boolean isProtectedFriend = (attacker != null)
-              && !candidate.getOwner().isEnemyOf(attacker.getOwner())
-              && !game.getOptions().booleanOption(OptionsConstants.BASE_FRIENDLY_FIRE);
-        return !candidate.equals(destroyedInfantry)
-              && !candidate.equals(attacker)
-              && !candidate.isDestroyed()
-              && !candidate.isDoomed()
-              && (candidate.getElevation() == destroyedInfantry.getElevation())
-              && !isProtectedFriend;
     }
 
     /**

@@ -97,12 +97,18 @@ public class HitData {
 
     private boolean ignoreInfantryDoubleDamage = false;
 
-    /** Whether damage left over after destroying conventional infantry goes on to other infantry (house rule). */
-    private boolean spillsOverToInfantry = false;
+    /**
+     * The burst damage behind this hit before the target's armor, building and cover reduced it, if damage left over
+     * after destroying conventional infantry can spill over to other infantry (house rule); otherwise 0.
+     */
+    private double rawBurst = 0;
+
+    /** The part of the raw burst that was not needed to destroy the target; set when the damage is applied. */
+    private double remainingBurst = 0;
 
     /**
-     * The exact damage of a hit that spilled over from other infantry, before the modifiers of the unit it hits now. 0
-     * for any other hit. Dividing out the modifiers of the first unit can leave a fraction.
+     * The exact damage of a hit that spilled over from other infantry; 0 for any other hit. The damage applied is a
+     * whole number, but what one unit leaves over for the next can include a fraction.
      */
     private double spilledDamage = 0;
 
@@ -344,12 +350,20 @@ public class HitData {
         this.ignoreInfantryDoubleDamage = ignoreInfantryDoubleDamage;
     }
 
-    public boolean isSpillsOverToInfantry() {
-        return spillsOverToInfantry;
+    public double getRawBurst() {
+        return rawBurst;
     }
 
-    public void setSpillsOverToInfantry(boolean spillsOverToInfantry) {
-        this.spillsOverToInfantry = spillsOverToInfantry;
+    public void setRawBurst(double rawBurst) {
+        this.rawBurst = rawBurst;
+    }
+
+    public double getRemainingBurst() {
+        return remainingBurst;
+    }
+
+    public void setRemainingBurst(double remainingBurst) {
+        this.remainingBurst = remainingBurst;
     }
 
     public double getSpilledDamage() {

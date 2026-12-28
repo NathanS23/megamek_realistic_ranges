@@ -6992,6 +6992,28 @@ public class Compute {
           int damageType, boolean isNonInfantryAgainstMechanized,
           boolean isAttackThruBuilding, int attackerId, Vector<Report> vReport,
           int mgaSize) {
+        return rollInfantryDamage(damage, mos, damageType, isNonInfantryAgainstMechanized, isAttackThruBuilding,
+              attackerId, vReport, mgaSize).adjusted();
+    }
+
+    /**
+     * The damage of an attack against conventional infantry.
+     *
+     * @param rolled   the damage from the table, before adjusting it for buildings and mechanized infantry
+     * @param adjusted the damage after adjusting it
+     */
+    public record InfantryDamage(int rolled, int adjusted) {}
+
+    /**
+     * Does the same as {@link #directBlowInfantryDamage(double, int, int, boolean, boolean, int, Vector, int)}, but
+     * also returns the damage before adjusting it for the target.
+     *
+     * @return The damage before and after the adjustments for the target
+     */
+    public static InfantryDamage rollInfantryDamage(double damage, int mos,
+          int damageType, boolean isNonInfantryAgainstMechanized,
+          boolean isAttackThruBuilding, int attackerId, Vector<Report> vReport,
+          int mgaSize) {
 
         // An attack the atmosphere has pushed onto the Area-Effect row kills Damage Value / .5 troopers, the same
         // doubling MegaMek applies to a real area-effect attack (TW p.217, TO:AR p.54).
@@ -7004,7 +7026,7 @@ public class Compute {
                 areaEffectReport.add(areaEffectDamage);
                 vReport.add(areaEffectReport);
             }
-            return areaEffectDamage;
+            return new InfantryDamage(areaEffectDamage, areaEffectDamage);
         }
 
         // An attack the atmosphere has turned into infantry-on-infantry damage skips the table completely: its
@@ -7018,7 +7040,7 @@ public class Compute {
                 infantryOriginReport.add(appliedDamage);
                 vReport.add(infantryOriginReport);
             }
-            return appliedDamage;
+            return new InfantryDamage(appliedDamage, appliedDamage);
         }
 
         // Report initial (original) damage
@@ -7181,7 +7203,7 @@ public class Compute {
             vReport.addElement(r);
         }
 
-        return (int) damage;
+        return new InfantryDamage((int) priorDamage, (int) damage);
     }
 
     /**

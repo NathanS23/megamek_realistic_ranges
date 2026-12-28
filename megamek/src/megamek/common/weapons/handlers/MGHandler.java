@@ -94,11 +94,8 @@ public class MGHandler extends AmmoWeaponHandler {
             }
         } else {
             if (target.isConventionalInfantry()) {
-                toReturn = Compute.directBlowInfantryDamage(
-                      weaponType.getDamage(), getInfantryDamageClassShift(),
-                      resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
-                      ((Infantry) target).isMechanized(),
-                      toHit.getThruBldg() != null, weaponEntity.getId(), calcDmgPerHitReport);
+                toReturn = rollInfantryDamage(weaponType.getDamage(), ((Infantry) target).isMechanized(),
+                      weaponEntity.getId(), 1);
 
                 toReturn = applyGlancingBlowModifier(toReturn, true);
             } else {

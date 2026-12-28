@@ -459,6 +459,8 @@ public class OptionsConstants {
           "house_double_aircraft_missile_range";
     /** House rule: excess flamer and machine gun damage carries over to other infantry in the hex. */
     public static final String ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER = "house_infantry_damage_spillover";
+    /** House rule: damage that spills over between infantry can hit friends of the attacker. */
+    public static final String ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE = "house_infantry_spillover_friendly_fire";
     /** House rule: LRMs and SRMs that miss their target may hit other units in the hex. */
     public static final String ADVANCED_COMBAT_HOUSE_STRAY_MISSILES = "house_stray_missiles";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS_RANGE = "tacops_los_range";

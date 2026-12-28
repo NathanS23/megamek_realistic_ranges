@@ -47,10 +47,12 @@ import java.util.Set;
 import java.util.Vector;
 
 import megamek.common.GameBoardTestCase;
+import megamek.common.HitData;
 import megamek.common.Player;
 import megamek.common.Report;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
+import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
 import megamek.common.enums.GamePhase;
 import megamek.common.enums.MoveStepType;
@@ -70,6 +72,7 @@ import megamek.common.units.Dropship;
 import megamek.common.units.Entity;
 import megamek.common.units.EntityMovementMode;
 import megamek.common.units.EntityMovementType;
+import megamek.common.units.Infantry;
 import megamek.common.units.Mek;
 import megamek.common.units.Tank;
 import megamek.common.units.VTOL;
@@ -82,6 +85,7 @@ import megamek.server.totalWarfare.TWGameManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 /** Tests the combined arms house rules, each with its game option on and off. */
@@ -91,12 +95,15 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
     private static final int REPORT_SPILLOVER = 6107;
     private static final Coords ATTACKER_HEX = new Coords(3, 9);
     private static final Coords TARGET_HEX = new Coords(3, 6);
+    private static final Coords BUILDING_HEX = new Coords(6, 6);
 
     static {
         StringBuilder boardText = new StringBuilder("size 10 30\n");
         for (int y = 1; y <= 30; y++) {
             for (int x = 1; x <= 10; x++) {
-                boardText.append(String.format("hex %02d%02d 0 \"\" \"\"%n", x, y));
+                boolean isBuilding = (x == BUILDING_HEX.getX() + 1) && (y == BUILDING_HEX.getY() + 1);
+                boardText.append(String.format("hex %02d%02d 0 \"%s\" \"\"%n", x, y,
+                      isBuilding ? "building:2:0;bldg_elev:2;bldg_cf:40" : ""));
             }
         }
         initializeBoard("COMBINED_ARMS_BOARD", boardText.append("end").toString());
@@ -516,19 +523,146 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
     }
 
     @Test
-    void spilloverSparesFriendsUnlessFriendlyFireIsOn() throws Exception {
+    void spilloverSparesFriendsUnlessItsFriendlyFireOptionIsOn() throws Exception {
         BipedMek attacker = mek(0, ATTACKER_HEX);
         WeaponMounted flamer = addWeapon(attacker, "ISFlamer", null, Mek.LOC_LEFT_ARM);
-        game.getOptions().getOption(OptionsConstants.BASE_FRIENDLY_FIRE).setValue(false);
-        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER, OptionsConstants.BASE_FRIENDLY_FIRE);
         ConvInfantry friend = platoon(0, TARGET_HEX);
 
         fire(attacker, flamer, platoon(1, TARGET_HEX), 5);
         assertEquals(7, troopers(friend));
 
-        enable(OptionsConstants.BASE_FRIENDLY_FIRE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE);
         fire(attacker, flamer, platoon(1, TARGET_HEX), 5);
         assertTrue(troopers(friend) < 7);
+    }
+
+    private WeaponMounted spilloverMachineGun() throws Exception {
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        return addWeapon(mek(0, ATTACKER_HEX), "ISMachine Gun", "IS Ammo MG - Full", Mek.LOC_LEFT_ARM);
+    }
+
+    @Test
+    void armorOfTheFirstSquadDoesNotProtectTheNext() throws Exception {
+        WeaponMounted machineGun = spilloverMachineGun();
+        ConvInfantry armored = platoon(1, TARGET_HEX);
+        armored.setCustomArmorDamageDivisor(2);
+        assertEquals(2, armored.calcDamageDivisor());
+        ConvInfantry unarmored = platoon(1, TARGET_HEX);
+
+        // 10 points double to 20 in the open and halve to 10: 7 kill the squad, so 3 raw points are left
+        fire(machineGun.getEntity(), machineGun, armored, 10);
+
+        assertTrue(armored.isDoomed());
+        assertEquals(1, troopers(unarmored), "3 raw points are 6 in the open, not 3");
+    }
+
+    @Test
+    void nextSquadAppliesItsOwnArmor() throws Exception {
+        WeaponMounted machineGun = spilloverMachineGun();
+        ConvInfantry unarmored = platoon(1, TARGET_HEX);
+        ConvInfantry armored = platoon(1, TARGET_HEX);
+        armored.setCustomArmorDamageDivisor(2);
+
+        // 7 of 14 points in the open kill the squad: 3.5 raw points are left
+        fire(machineGun.getEntity(), machineGun, unarmored, 7);
+
+        assertTrue(unarmored.isDoomed());
+        assertEquals(7 - 4, troopers(armored), "3.5 raw points double to 7 and halve to 3.5");
+    }
+
+    @Test
+    void buildingAbsorbsDamageForEachSquad() throws Exception {
+        WeaponMounted machineGun = spilloverMachineGun();
+        ConvInfantry first = platoon(1, BUILDING_HEX);
+        ConvInfantry second = platoon(1, BUILDING_HEX);
+        ConvInfantry upstairs = platoon(1, BUILDING_HEX);
+        upstairs.setElevation(1);
+        assertEquals(4, game.getBoard().getBuildingAt(BUILDING_HEX).getAbsorption(BUILDING_HEX));
+
+        // The walls take 4 of 16 points and 7 kill the squad: 5 of 12, or 6.67 raw points, are left
+        fire(machineGun.getEntity(), machineGun, first, 16);
+
+        assertTrue(first.isDoomed());
+        assertEquals(7 - 3, troopers(second), "the walls take another 4 points");
+        assertEquals(7, troopers(upstairs), "another floor");
+    }
+
+    @Test
+    void spilloverReachesOnlyEquallyDugInSquads() throws Exception {
+        WeaponMounted machineGun = spilloverMachineGun();
+        ConvInfantry inTrench = platoon(1, TARGET_HEX);
+        inTrench.setDugIn(Infantry.DUG_IN_COMPLETE);
+
+        assertEquals(0, countReports(fire(machineGun.getEntity(), machineGun, platoon(1, TARGET_HEX), 10),
+              REPORT_SPILLOVER));
+        assertEquals(7, troopers(inTrench));
+
+        ConvInfantry otherInTrench = platoon(1, TARGET_HEX);
+        otherInTrench.setDugIn(Infantry.DUG_IN_COMPLETE);
+        fire(machineGun.getEntity(), machineGun, inTrench, 10);
+        assertEquals(7 - 3, troopers(otherInTrench), "damage is not doubled in a trench");
+    }
+
+    private BattleArmor battleArmor(int ownerId, Coords position) {
+        BattleArmor battleArmor = new BattleArmor();
+        battleArmor.setSquadSize(4);
+        battleArmor.refreshLocations();
+        for (int trooper = 1; trooper <= 4; trooper++) {
+            battleArmor.initializeArmor(2, trooper);
+            battleArmor.initializeInternal(1, trooper);
+        }
+        return deploy(battleArmor, ownerId, position);
+    }
+
+    private static int pointsLeft(BattleArmor battleArmor) {
+        int points = 0;
+        for (int trooper = 1; trooper <= 4; trooper++) {
+            points += Math.max(0, battleArmor.getArmor(trooper)) + Math.max(0, battleArmor.getInternal(trooper));
+        }
+        return points;
+    }
+
+    @Test
+    void battleArmorAbsorbsTheBurstTrooperByTrooper() throws Exception {
+        WeaponMounted machineGun = spilloverMachineGun();
+        ConvInfantry squad = platoon(1, TARGET_HEX);
+        BattleArmor battleArmor = battleArmor(1, TARGET_HEX);
+        assertEquals(12, pointsLeft(battleArmor));
+
+        // 20 in the open, 13 left over: 6.5 raw points
+        Vector<Report> reports = fire(machineGun.getEntity(), machineGun, squad, 10);
+
+        assertEquals(1, countReports(reports, REPORT_SPILLOVER));
+        assertEquals(12 - 6, pointsLeft(battleArmor));
+    }
+
+    @Test
+    void rawBurstIsTheRollBeforeMechanizedInfantryHalvesIt() throws Exception {
+        WeaponMounted machineGun = spilloverMachineGun();
+        ConvInfantry mechanized = platoon(1, TARGET_HEX);
+        mechanized.setMovementMode(EntityMovementMode.HOVER);
+        assertTrue(mechanized.isMechanized());
+        ArgumentCaptor<HitData> hit = ArgumentCaptor.forClass(HitData.class);
+        ArgumentCaptor<Integer> damage = ArgumentCaptor.forClass(Integer.class);
+
+        for (int i = 0; i < 20; i++) {
+            Mockito.clearInvocations(gameManager);
+            ConvInfantry squad = platoon(1, TARGET_HEX.translated(3));
+            squad.setMovementMode(EntityMovementMode.HOVER);
+            WeaponAttackAction attack = new WeaponAttackAction(machineGun.getEntity().getId(), squad.getId(),
+                  machineGun.getEntity().getEquipmentNum(machineGun));
+            new MGHandler(new ToHitData(2, "test"), attack, game, gameManager).handle(GamePhase.FIRING, new Vector<>());
+            Mockito.verify(gameManager, Mockito.atMost(1)).damageEntity(Mockito.eq(squad), hit.capture(),
+                  damage.capture(), anyBoolean(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
+                  anyBoolean());
+            squad.setPosition(null);
+        }
+
+        assertFalse(hit.getAllValues().isEmpty());
+        for (int i = 0; i < hit.getAllValues().size(); i++) {
+            assertEquals(damage.getAllValues().get(i), (int) (hit.getAllValues().get(i).getRawBurst() / 2));
+        }
     }
 
     // endregion

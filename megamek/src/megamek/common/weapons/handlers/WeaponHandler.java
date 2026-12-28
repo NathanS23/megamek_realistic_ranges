@@ -137,6 +137,10 @@ public class WeaponHandler implements AttackHandler, Serializable {
     protected int subjectId;
     protected int nRange;
     protected int nDamPerHit;
+    /** The latest damage rolled against conventional infantry; null if there was no such roll. */
+    private Compute.InfantryDamage infantryDamage = null;
+    /** How much of the latest damage per hit a pain shunt prevented. */
+    private double painShuntReduction = 0;
     protected int attackValue;
     protected boolean throughFront;
     protected boolean underWater;
@@ -1413,11 +1417,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
             boolean isNonInfantryVsMechanized = ((Infantry) target).isMechanized()
                   && !attackingEntity.isConventionalInfantry()
                   && damageType != DamageType.FLECHETTE;
-            toReturn = Compute.directBlowInfantryDamage(toReturn,
-                  getInfantryDamageClassShift(),
-                  resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
-                  isNonInfantryVsMechanized,
-                  toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
+            toReturn = rollInfantryDamage(toReturn, isNonInfantryVsMechanized, attackingEntity.getId(), 1);
         }
 
         toReturn = applyGlancingBlowModifier(toReturn, target.isConventionalInfantry());
@@ -1468,6 +1468,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
         }
 
         double reducedDamage = floor(damage / 2.0);
+        painShuntReduction = damage - reducedDamage;
 
         Report report = new Report(9975);
         report.subject = subjectId;
@@ -1755,6 +1756,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
         }
         // Resolve damage against the unit actually struck, after partial cover has been checked.
         int nDamage = damagePerHitAgainst(entityTarget) * Math.min(nCluster, hits);
+        hit.setRawBurst(getRawBurst() * Math.min(nCluster, hits));
 
         if (bDirect) {
             hit.makeDirectBlow(toHit.getMoS() / 3);
@@ -1801,6 +1803,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
             }
 
             applyEntityDamage(entityTarget, nDamage, vPhaseReport);
+            resolveInfantrySpillover(entityTarget, hit, bldg, bldgAbsorbs, vPhaseReport);
             if (damageType.equals(DamageType.ANTI_TSM) && (target instanceof Mek)
                   && entityTarget.antiTSMVulnerable()) {
                 vPhaseReport.addAll(gameManager.doGreenSmokeDamage(entityTarget));
@@ -2137,7 +2140,6 @@ public class WeaponHandler implements AttackHandler, Serializable {
         hit.setCapMisCritMod(getCapMisMod());
         hit.setFirstHit(firstHit);
         hit.setAttackerId(getAttackerId());
-        hit.setSpillsOverToInfantry(spillsOverToInfantry());
 
         if (weapon.isWeaponGroup()) {
             hit.setSingleAV(attackValue);
@@ -2147,6 +2149,181 @@ public class WeaponHandler implements AttackHandler, Serializable {
     /** Whether damage left over after destroying conventional infantry can go on to other infantry (house rule). */
     protected boolean spillsOverToInfantry() {
         return false;
+    }
+
+    /**
+     * Rolls the damage per hit against conventional infantry and remembers what was rolled before it was adjusted for
+     * the target.
+     *
+     * @param damage                         the damage of the weapon
+     * @param isNonInfantryAgainstMechanized whether this is an attack by another unit type on mechanized infantry
+     * @param attackerId                     the unit to report the damage for
+     * @param mgaSize                        the number of linked weapons in a machine gun array, otherwise 1
+     *
+     * @return the damage per hit, adjusted for the target
+     */
+    protected int rollInfantryDamage(double damage, boolean isNonInfantryAgainstMechanized, int attackerId,
+          int mgaSize) {
+        painShuntReduction = 0;
+        infantryDamage = Compute.rollInfantryDamage(damage, getInfantryDamageClassShift(),
+              resolveInfantryDamageClass(weaponType.getInfantryDamageClass()), isNonInfantryAgainstMechanized,
+              toHit.getThruBldg() != null, attackerId, calcDmgPerHitReport, mgaSize);
+        return infantryDamage.adjusted();
+    }
+
+    /**
+     * Returns the damage per hit before anything that depends on the target reduced it. Modifiers of the attack itself,
+     * such as a glancing blow or extreme range, are included.
+     *
+     * @return the raw burst damage, or 0 if it cannot spill over to other infantry (house rule)
+     */
+    protected double getRawBurst() {
+        if (!spillsOverToInfantry() || !target.isConventionalInfantry()
+              || !CombinedArmsRules.usesInfantryDamageSpillover(game)) {
+            return 0;
+        }
+        if ((infantryDamage == null) || (infantryDamage.adjusted() == 0)) {
+            return nDamPerHit;
+        }
+        return infantryDamage.rolled() * (nDamPerHit + painShuntReduction) / infantryDamage.adjusted();
+    }
+
+    /**
+     * Applies burst damage left over from a destroyed conventional infantry unit to the other infantry and battle armor
+     * in its hex, one unit after the other, until all of it is used (house rule). Each unit applies its own armor,
+     * building and cover to the raw burst.
+     *
+     * @param destroyedTarget the unit that was the target of the attack
+     * @param targetHit       the hit on that unit, after its damage was applied
+     * @param bldg            the building in the hex, if any
+     * @param bldgAbsorbs     the damage this building absorbs per attack
+     */
+    protected void resolveInfantrySpillover(Entity destroyedTarget, HitData targetHit, @Nullable IBuilding bldg,
+          int bldgAbsorbs, Vector<Report> vPhaseReport) {
+        double remainingBurst = targetHit.getRemainingBurst();
+        if ((remainingBurst <= 0) || !(destroyedTarget instanceof Infantry destroyedInfantry)
+              || (destroyedTarget.getPosition() == null)) {
+            return;
+        }
+        Hex hex = game.getHexOf(destroyedTarget);
+        List<Entity> units = List.copyOf(game.getEntitiesVector(destroyedTarget.getPosition(),
+              destroyedTarget.getBoardId()));
+        for (Entity entity : units) {
+            if (!(entity instanceof Infantry infantry) || !canReceiveSpillover(infantry, destroyedInfantry)) {
+                continue;
+            }
+            Report report = new Report(6107);
+            report.subject = infantry.getId();
+            report.indent(2);
+            report.add(String.valueOf(Math.round(remainingBurst * 10) / 10.0).replace(".0", ""));
+            report.addDesc(infantry);
+            vPhaseReport.addElement(report);
+
+            // The hit is a whole number, so keep track of the exact damage to make sure that rounding never adds any
+            double damagePerPoint = spilloverDamagePerPoint(infantry);
+            int damage = (int) Math.ceil(remainingBurst * damagePerPoint);
+            boolean isStickingOut = unitStickingOutOfBuilding(hex, infantry);
+            int damagePastCover = absorbBuildingDamage(damage, infantry, Math.max(0, bldgAbsorbs), vPhaseReport, bldg,
+                  isStickingOut);
+            damagePastCover = checkTerrain(damagePastCover, infantry, vPhaseReport);
+            double exactDamage = (remainingBurst * damagePerPoint) - (damage - damagePastCover);
+            damage = getBuildingDamageAdjustment(infantry, bldg, isStickingOut, damagePastCover);
+            if ((damage <= 0) || (exactDamage <= 0)) {
+                Report absorbedReport = new Report(3415);
+                absorbedReport.subject = subjectId;
+                absorbedReport.indent(2);
+                absorbedReport.addDesc(infantry);
+                vPhaseReport.addElement(absorbedReport);
+                return;
+            }
+            exactDamage *= (double) damage / damagePastCover;
+
+            remainingBurst = (infantry instanceof BattleArmor battleArmor)
+                  ? spillOverToBattleArmor(battleArmor, targetHit, remainingBurst, exactDamage, vPhaseReport)
+                  : spillOverToConventionalInfantry(infantry, targetHit, remainingBurst, exactDamage, vPhaseReport);
+            gameManager.creditKill(infantry, attackingEntity);
+            if (remainingBurst <= 0) {
+                return;
+            }
+        }
+    }
+
+    private boolean canReceiveSpillover(Infantry candidate, Infantry destroyedInfantry) {
+        boolean isFlameProof = isFlameAttack() && (candidate instanceof BattleArmor battleArmor)
+              && battleArmor.isFireResistant();
+        boolean isAllowedTarget = candidate.isEnemyOf(attackingEntity)
+              || CombinedArmsRules.allowsSpilloverFriendlyFire(game);
+        boolean hasSameProtection = (candidate.isTakingCover() == destroyedInfantry.isTakingCover())
+              && ((candidate.getDugIn() == Infantry.DUG_IN_COMPLETE)
+              == (destroyedInfantry.getDugIn() == Infantry.DUG_IN_COMPLETE));
+        return !candidate.equals(destroyedInfantry)
+              && !candidate.equals(attackingEntity)
+              && !candidate.isDestroyed()
+              && !candidate.isDoomed()
+              && (candidate.getElevation() == destroyedInfantry.getElevation())
+              && hasSameProtection
+              && isAllowedTarget
+              && !isFlameProof;
+    }
+
+    private boolean isFlameAttack() {
+        return generalDamageType == HitDamageType.DAMAGE_HEAT;
+    }
+
+    /** The damage each point of a burst does to a unit, as {@link #calcDamagePerHit()} adjusts it for a target. */
+    private double spilloverDamagePerPoint(Infantry infantry) {
+        double damagePerPoint = 1;
+        if (infantry.isConventionalInfantry() && infantry.isMechanized() && !attackingEntity.isConventionalInfantry()) {
+            damagePerPoint /= 2;
+        }
+        if (toHit.getThruBldg() != null) {
+            damagePerPoint /= 2;
+        }
+        if (isFlameAttack() && infantry.hasAbility(OptionsConstants.MD_PAIN_SHUNT)) {
+            damagePerPoint /= 2;
+        }
+        return damagePerPoint;
+    }
+
+    /** @return the part of the raw burst that is left over */
+    private double spillOverToConventionalInfantry(Infantry infantry, HitData targetHit, double rawBurst,
+          double exactDamage, Vector<Report> vPhaseReport) {
+        HitData nextHit = createSpilloverHit(infantry, targetHit);
+        nextHit.setRawBurst(rawBurst);
+        nextHit.setSpilledDamage(exactDamage);
+        applySpilloverDamage(infantry, nextHit, (int) Math.ceil(exactDamage), vPhaseReport);
+        return nextHit.getRemainingBurst();
+    }
+
+    /**
+     * Applies a burst to one random trooper after the other. Each takes no more than it needs to be killed.
+     *
+     * @return the part of the raw burst that is left over
+     */
+    private double spillOverToBattleArmor(BattleArmor battleArmor, HitData targetHit, double rawBurst,
+          double exactDamage, Vector<Report> vPhaseReport) {
+        double damageLeft = exactDamage;
+        while ((damageLeft >= 1) && !battleArmor.isDoomed() && (battleArmor.getNumberActiveTroopers() > 0)) {
+            HitData nextHit = createSpilloverHit(battleArmor, targetHit);
+            int damageToKill = Math.max(0, battleArmor.getArmor(nextHit)) + Math.max(1, battleArmor.getInternal(nextHit));
+            int damage = Math.min(damageToKill, (int) damageLeft);
+            applySpilloverDamage(battleArmor, nextHit, damage, vPhaseReport);
+            damageLeft -= damage;
+        }
+        return (damageLeft >= 1) ? rawBurst * damageLeft / exactDamage : 0;
+    }
+
+    private HitData createSpilloverHit(Infantry infantry, HitData targetHit) {
+        HitData nextHit = infantry.rollHitLocation(ToHitData.HIT_NORMAL, ToHitData.SIDE_FRONT);
+        nextHit.setGeneralDamageType(targetHit.getGeneralDamageType());
+        nextHit.setHeatWeapon(targetHit.getHeatWeapon());
+        nextHit.setAttackerId(targetHit.getAttackerId());
+        return nextHit;
+    }
+
+    private void applySpilloverDamage(Infantry infantry, HitData nextHit, int damage, Vector<Report> vPhaseReport) {
+        vPhaseReport.addAll(gameManager.damageEntity(infantry, nextHit, damage, false, damageType, false, false,
+              throughFront, underWater, nukeS2S));
     }
 
     protected void useAmmo() {

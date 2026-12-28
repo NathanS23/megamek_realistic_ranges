@@ -76,11 +76,8 @@ public class MGAWeaponHandler extends MGHandler {
     protected int calcDamagePerHit() {
         if (target.isConventionalInfantry()) {
             calcDmgPerHitReport.add(new Report(950));
-            int damage = Compute.directBlowInfantryDamage(
-                  weaponType.getDamage(), getInfantryDamageClassShift(),
-                  resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
-                  ((Infantry) target).isMechanized(),
-                  toHit.getThruBldg() != null, weaponEntity.getId(), calcDmgPerHitReport, howManyShots);
+            int damage = rollInfantryDamage(weaponType.getDamage(), ((Infantry) target).isMechanized(),
+                  weaponEntity.getId(), howManyShots);
             damage = applyGlancingBlowModifier(damage, true);
             if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)) {
                 if (nRange > weaponType.getRanges(weapon)[RangeType.RANGE_LONG]) {
@@ -198,7 +195,7 @@ public class MGAWeaponHandler extends MGHandler {
         }
 
         hit.setGeneralDamageType(generalDamageType);
-        hit.setSpillsOverToInfantry(spillsOverToInfantry());
+        hit.setRawBurst(getRawBurst() * Math.min(nCluster, hits));
         if (!bSalvo) {
             // Each hit in the salvo gets its own hit location.
             Report r = new Report(3405);
@@ -257,6 +254,7 @@ public class MGAWeaponHandler extends MGHandler {
                               .getId() ? DamageType.IGNORE_PASSENGER
                               : damageType, false, false, throughFront,
                         underWater));
+            resolveInfantrySpillover(entityTarget, hit, bldg, bldgAbsorbs, vPhaseReport);
         }
     }
 }

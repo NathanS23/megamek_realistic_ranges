@@ -295,6 +295,15 @@ public final class CombinedArmsRules {
     }
 
     /**
+     * @param game the current game
+     *
+     * @return {@code true} if damage that spills over between infantry can hit friends of the attacker
+     */
+    public static boolean allowsSpilloverFriendlyFire(@Nullable Game game) {
+        return isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE);
+    }
+
+    /**
      * @param game         the current game
      * @param launcherType the ammo type of a missile launcher
      *
