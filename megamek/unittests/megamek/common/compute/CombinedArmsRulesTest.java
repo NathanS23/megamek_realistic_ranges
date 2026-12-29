@@ -46,6 +46,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.Vector;
 
 import megamek.common.GameBoardTestCase;
@@ -58,9 +59,11 @@ import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
 import megamek.common.enums.GamePhase;
 import megamek.common.enums.MoveStepType;
+import megamek.common.equipment.AmmoType;
 import megamek.common.equipment.EquipmentType;
 import megamek.common.equipment.EquipmentTypeLookup;
 import megamek.common.equipment.WeaponMounted;
+import megamek.common.equipment.WeaponType;
 import megamek.common.game.Game;
 import megamek.common.moves.MovePath;
 import megamek.common.net.packets.Packet;
@@ -76,15 +79,25 @@ import megamek.common.units.EntityMovementMode;
 import megamek.common.units.EntityMovementType;
 import megamek.common.units.IBomber;
 import megamek.common.units.Infantry;
+import megamek.common.units.InfantryMount;
 import megamek.common.units.Mek;
 import megamek.common.units.Tank;
 import megamek.common.units.VTOL;
 import megamek.common.weapons.Weapon;
+import megamek.common.weapons.autoCannons.NailRivetGunWeapon;
+import megamek.common.weapons.defensivePods.BPodWeapon;
 import megamek.common.weapons.handlers.AttackHandler;
 import megamek.common.weapons.handlers.FlamerHandler;
 import megamek.common.weapons.handlers.MGHandler;
 import megamek.common.weapons.handlers.WeaponHandler;
 import megamek.common.weapons.handlers.lrm.LRMHandler;
+import megamek.common.weapons.infantry.InfantryWeapon;
+import megamek.common.weapons.mgs.MGWeapon;
+import megamek.common.weapons.mortars.MekMortarWeapon;
+import megamek.common.weapons.ppc.clan.CLPlasmaCannon;
+import megamek.common.weapons.ppc.innerSphere.ISHeavyPlasmaRifle;
+import megamek.common.weapons.ppc.innerSphere.ISLightPlasmaRifle;
+import megamek.common.weapons.ppc.innerSphere.ISPlasmaRifle;
 import megamek.server.totalWarfare.TWDamageManager;
 import megamek.server.totalWarfare.TWGameManager;
 import org.junit.jupiter.api.BeforeAll;
@@ -985,6 +998,171 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
         assertFalse(hit.getAllValues().isEmpty());
         for (int i = 0; i < hit.getAllValues().size(); i++) {
             assertEquals(damage.getAllValues().get(i), (int) (hit.getAllValues().get(i).getRawBurst() / 2));
+        }
+    }
+
+    private long spilloversFrom(WeaponType weaponType) throws Exception {
+        return spilloversFrom(weaponType, AmmoType.Munitions.M_STANDARD);
+    }
+
+    private long spilloversFrom(WeaponType weaponType, AmmoType.Munitions munition) throws Exception {
+        boolean isBattleArmorWeapon = weaponType.hasFlag(WeaponType.F_BA_WEAPON)
+              && !weaponType.hasFlag(WeaponType.F_MEK_WEAPON) && !weaponType.hasFlag(WeaponType.F_TANK_WEAPON);
+        Entity attacker = isBattleArmorWeapon ? battleArmor(0, ATTACKER_HEX) : mek(0, ATTACKER_HEX);
+        attacker.applyDamage();
+        int location = isBattleArmorWeapon ? BattleArmor.LOC_SQUAD : Mek.LOC_LEFT_ARM;
+        WeaponMounted weapon = (WeaponMounted) attacker.addEquipment(weaponType, location);
+        if (weaponType.hasFlag(WeaponType.F_MGA)) {
+            EquipmentType machineGun = EquipmentType.allTypes().stream()
+                  .filter(type -> (type instanceof MGWeapon mg) && (mg.getRackSize() == weaponType.getRackSize()))
+                  .findFirst().orElseThrow();
+            weapon.addWeaponToBay((WeaponMounted) attacker.addEquipment(machineGun, location));
+        }
+        if ((weaponType.getAmmoType() != AmmoType.AmmoTypeEnum.NA) && !(weaponType instanceof InfantryWeapon)) {
+            AmmoType ammoType = AmmoType.getMunitionsFor(weaponType.getAmmoType()).stream()
+                  .filter(ammo -> ammo.getMunitionType().contains(munition))
+                  .filter(ammo -> ammo.getRackSize() == weaponType.getRackSize())
+                  .findFirst().orElseThrow();
+            weapon.setLinked(attacker.addEquipment(ammoType, location));
+        }
+        // Even the weakest roll does 2 points in the open, which kills a single trooper with damage to spare
+        ConvInfantry first = trooper();
+        ConvInfantry second = trooper();
+        ToHitData toHit = new ToHitData(2, "test");
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), first.getId(),
+              attacker.getEquipmentNum(weapon));
+        Vector<Report> reports = new Vector<>();
+        ((Weapon) weaponType).getCorrectHandler(toHit, attack, game, gameManager).handle(GamePhase.FIRING, reports);
+        assertTrue(first.isDoomed() || !rollsBurstDamage(weaponType), weaponType.getInternalName());
+        for (Entity entity : List.of(attacker, first, second)) {
+            entity.setPosition(null);
+        }
+        return countReports(reports, REPORT_SPILLOVER);
+    }
+
+    private ConvInfantry trooper() {
+        ConvInfantry trooper = platoon(1, TARGET_HEX);
+        trooper.setSquadSize(1);
+        trooper.autoSetInternal();
+        return trooper;
+    }
+
+    private static boolean rollsBurstDamage(WeaponType weaponType) {
+        return (weaponType.getInfantryDamageClass() >= WeaponType.WEAPON_BURST_HALF_D6)
+              && (weaponType.getInfantryDamageClass() <= WeaponType.WEAPON_BURST_7D6);
+    }
+
+    @Test
+    void damageOfEveryBurstFireWeaponSpillsOver() throws Exception {
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        List<String> withoutSpillover = new ArrayList<>();
+        Set<String> burstWeapons = new TreeSet<>();
+        for (EquipmentType equipmentType : EquipmentType.allTypes()) {
+            if ((equipmentType instanceof WeaponType weaponType) && rollsBurstDamage(weaponType)) {
+                burstWeapons.add(weaponType.getInternalName());
+                if (spilloversFrom(weaponType) == 0) {
+                    withoutSpillover.add(weaponType.getInternalName());
+                }
+            }
+        }
+
+        assertEquals(List.of(), withoutSpillover);
+        assertTrue(burstWeapons.containsAll(Set.of("Flamer", "Machine Gun", "ISSmallPulseLaser", "CLAPGaussRifle")),
+              burstWeapons.toString());
+    }
+
+    @Test
+    void damageOfWeaponsWithTheirOwnInfantryDiceSpillsOver() throws Exception {
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        List<String> withoutSpillover = new ArrayList<>();
+        int testedWeapons = 0;
+        for (EquipmentType equipmentType : EquipmentType.allTypes()) {
+            if (!(equipmentType instanceof WeaponType weaponType)) {
+                continue;
+            }
+            boolean isMortar = weaponType instanceof MekMortarWeapon;
+            boolean rollsOwnDice = isMortar || (weaponType instanceof ISPlasmaRifle)
+                  || (weaponType instanceof ISLightPlasmaRifle) || (weaponType instanceof ISHeavyPlasmaRifle)
+                  || (weaponType instanceof CLPlasmaCannon) || (weaponType instanceof NailRivetGunWeapon)
+                  || (weaponType instanceof BPodWeapon)
+                  || ((weaponType instanceof InfantryWeapon) && weaponType.hasFlag(WeaponType.F_INF_BURST));
+            if (rollsOwnDice) {
+                testedWeapons++;
+                AmmoType.Munitions munition = isMortar ? AmmoType.Munitions.M_ANTI_PERSONNEL
+                      : AmmoType.Munitions.M_STANDARD;
+                if (spilloversFrom(weaponType, munition) == 0) {
+                    withoutSpillover.add(weaponType.getInternalName());
+                }
+            }
+        }
+
+        assertEquals(List.of(), withoutSpillover);
+        assertTrue(testedWeapons > 30, "tested " + testedWeapons);
+    }
+
+    private long spilloversFromPlatoon(String weaponName, InfantryMount mount, int distance) throws Exception {
+        ConvInfantry attacker = platoon(0, TARGET_HEX.translated(3, distance));
+        attacker.setSquadSize(28);
+        attacker.autoSetInternal();
+        attacker.applyDamage();
+        attacker.setMount(mount);
+        attacker.setPrimaryWeapon((InfantryWeapon) EquipmentType.get(weaponName));
+        WeaponMounted weapon = addWeapon(attacker, weaponName, null, ConvInfantry.LOC_INFANTRY);
+        ConvInfantry first = trooper();
+        ConvInfantry second = trooper();
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), first.getId(),
+              attacker.getEquipmentNum(weapon));
+        Vector<Report> reports = new Vector<>();
+        ((Weapon) weapon.getType()).getCorrectHandler(new ToHitData(2, "test"), attack, game, gameManager)
+              .handle(GamePhase.FIRING, reports);
+        assertTrue(first.isDoomed());
+        for (Entity entity : List.of(attacker, first, second)) {
+            entity.setPosition(null);
+        }
+        return countReports(reports, REPORT_SPILLOVER);
+    }
+
+    @Test
+    void platoonsSpillOverOnlyWithBurstDice() throws Exception {
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        String rifle = EquipmentTypeLookup.INFANTRY_ASSAULT_RIFLE;
+
+        assertEquals(0, spilloversFromPlatoon(rifle, null, 0), "rifles roll no dice");
+        assertEquals(0, spilloversFromPlatoon(rifle, InfantryMount.TARIQ, 1), "mounts fight in the same hex only");
+        InfantryMount fightingMount = InfantryMount.sampleMounts.stream()
+              .filter(mount -> mount.getBurstDamageDice() > 0).findFirst().orElseThrow();
+        assertEquals(1, spilloversFromPlatoon(rifle, fightingMount, 0));
+    }
+
+    @Test
+    void painShuntOfTheTargetDoesNotReduceTheSpilledDamage() throws Exception {
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        for (int i = 0; i < 20; i++) {
+            BipedMek attacker = mek(0, ATTACKER_HEX);
+            WeaponMounted plasma = addWeapon(attacker, "ISPlasmaRifle", "ISPlasmaRifleAmmo", Mek.LOC_LEFT_ARM);
+            ConvInfantry shunted = trooper();
+            shunted.getCrew().getOptions().getOption(OptionsConstants.MD_PAIN_SHUNT).setValue(true);
+            ConvInfantry next = platoon(1, TARGET_HEX);
+            next.setSquadSize(100);
+            next.autoSetInternal();
+            WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), shunted.getId(),
+                  attacker.getEquipmentNum(plasma));
+            ((Weapon) plasma.getType()).getCorrectHandler(new ToHitData(2, "test"), attack, game, gameManager)
+                  .handle(GamePhase.FIRING, new Vector<>());
+
+            // 12 to 22 points double in the open; the shunted trooper uses up 1 raw point
+            int losses = 100 - troopers(next);
+            assertTrue((losses >= 20) && (losses <= 44), "lost " + losses);
+            shunted.setPosition(null);
+            next.setPosition(null);
+        }
+    }
+
+    @Test
+    void damageOfOtherWeaponsDoesNotSpillOver() throws Exception {
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER);
+        for (String name : List.of("ISMediumLaser", "ISMediumPulseLaser", "ISAC10", "ISGaussRifle")) {
+            assertEquals(0, spilloversFrom((WeaponType) EquipmentType.get(name)), name);
         }
     }
 

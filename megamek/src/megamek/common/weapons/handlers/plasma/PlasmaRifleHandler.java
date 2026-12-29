@@ -53,6 +53,7 @@ import megamek.common.options.OptionsConstants;
 import megamek.common.rolls.TargetRoll;
 import megamek.common.units.Entity;
 import megamek.common.units.IBuilding;
+import megamek.common.units.Infantry;
 import megamek.common.weapons.handlers.AmmoWeaponHandler;
 import megamek.common.weapons.ppc.clan.CLPlasmaCannon;
 import megamek.common.weapons.ppc.innerSphere.ISHeavyPlasmaRifle;
@@ -165,9 +166,21 @@ public class PlasmaRifleHandler extends AmmoWeaponHandler {
             // Conventional infantry and battle armor with an Artificial Pain Shunt halve flame damage (IO p. 78).
             // Plasma delivers that damage as 1-point hits, so the hit count is what carries the damage total.
             // Halving the cluster size instead, as this handler used to, only regroups the same total.
+            int unreducedDamage = toReturn;
             toReturn = (int) applyPainShuntModifier(toReturn);
+            rememberInfantryDamage(unreducedDamage, toReturn);
         }
         return toReturn;
+    }
+
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
+    @Override
+    protected double spilloverDamageFactor(Infantry infantry) {
+        return 1;
     }
 
     @Override

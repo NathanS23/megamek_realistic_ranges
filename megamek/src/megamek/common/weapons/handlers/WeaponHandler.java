@@ -2147,9 +2147,14 @@ public class WeaponHandler implements AttackHandler, Serializable {
         }
     }
 
-    /** Whether damage left over after destroying conventional infantry can go on to other infantry (house rule). */
+    /**
+     * Whether damage left over after destroying conventional infantry can go on to other infantry (house rule). This is
+     * so for every weapon that rolls D6s for its damage against conventional infantry, unless it attacks every unit in
+     * the hex anyway. Here, that is every burst-fire weapon; handlers that roll their own dice override this.
+     */
     protected boolean spillsOverToInfantry() {
-        return false;
+        int damageClass = weaponType.getInfantryDamageClass();
+        return (damageClass >= WeaponType.WEAPON_BURST_HALF_D6) && (damageClass <= WeaponType.WEAPON_BURST_7D6);
     }
 
     /**
@@ -2170,6 +2175,15 @@ public class WeaponHandler implements AttackHandler, Serializable {
               resolveInfantryDamageClass(weaponType.getInfantryDamageClass()), isNonInfantryAgainstMechanized,
               toHit.getThruBldg() != null, attackerId, calcDmgPerHitReport, mgaSize);
         return infantryDamage.adjusted();
+    }
+
+    /**
+     * Remembers the damage against conventional infantry before and after it was adjusted for the target, for weapons
+     * that do not use {@link #rollInfantryDamage(double, boolean, int, int)}.
+     */
+    protected void rememberInfantryDamage(int rolled, int adjusted) {
+        painShuntReduction = 0;
+        infantryDamage = new Compute.InfantryDamage(rolled, adjusted);
     }
 
     /**
@@ -2257,7 +2271,9 @@ public class WeaponHandler implements AttackHandler, Serializable {
         boolean hasSameProtection = (candidate.isTakingCover() == destroyedInfantry.isTakingCover())
               && ((candidate.getDugIn() == Infantry.DUG_IN_COMPLETE)
               == (destroyedInfantry.getDugIn() == Infantry.DUG_IN_COMPLETE));
+        boolean isStoppedByArmor = (damageType == DamageType.NONPENETRATING) && !(candidate instanceof ConvInfantry);
         return !candidate.equals(destroyedInfantry)
+              && !isStoppedByArmor
               && !candidate.equals(attackingEntity)
               && !candidate.isDestroyed()
               && !candidate.isDoomed()
@@ -2273,17 +2289,26 @@ public class WeaponHandler implements AttackHandler, Serializable {
 
     /** The damage each point of a burst does to a unit, as {@link #calcDamagePerHit()} adjusts it for a target. */
     private double spilloverDamagePerPoint(Infantry infantry) {
-        double damagePerPoint = 1;
-        if (infantry.isConventionalInfantry() && infantry.isMechanized() && !attackingEntity.isConventionalInfantry()) {
-            damagePerPoint /= 2;
-        }
-        if (toHit.getThruBldg() != null) {
-            damagePerPoint /= 2;
-        }
+        double damagePerPoint = spilloverDamageFactor(infantry);
         if (isFlameAttack() && infantry.hasAbility(OptionsConstants.MD_PAIN_SHUNT)) {
             damagePerPoint /= 2;
         }
         return damagePerPoint;
+    }
+
+    /**
+     * The part of a burst that this weapon does to a unit because of the unit's type and an attack within a building.
+     * Handlers that adjust their damage differently from the burst-fire table override this.
+     */
+    protected double spilloverDamageFactor(Infantry infantry) {
+        double factor = 1;
+        if (infantry.isConventionalInfantry() && infantry.isMechanized() && !attackingEntity.isConventionalInfantry()) {
+            factor /= 2;
+        }
+        if (toHit.getThruBldg() != null) {
+            factor /= 2;
+        }
+        return factor;
     }
 
     /** @return the part of the raw burst that is left over */

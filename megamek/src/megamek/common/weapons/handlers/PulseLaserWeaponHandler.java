@@ -119,11 +119,7 @@ public class PulseLaserWeaponHandler extends EnergyWeaponHandler {
         }
 
         if (target.isConventionalInfantry()) {
-            toReturn = Compute.directBlowInfantryDamage(toReturn,
-                  getInfantryDamageClassShift(),
-                  resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
-                  ((Infantry) target).isMechanized(),
-                  toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
+            toReturn = rollInfantryDamage(toReturn, ((Infantry) target).isMechanized(), attackingEntity.getId(), 1);
         } else if (bDirect) {
             toReturn = Math.min(toReturn + (int) floor(toHit.getMoS() / 3.0), toReturn * 2);
         }

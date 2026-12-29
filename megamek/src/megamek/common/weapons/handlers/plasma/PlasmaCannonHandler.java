@@ -54,6 +54,7 @@ import megamek.common.rolls.TargetRoll;
 import megamek.common.units.BuildingTarget;
 import megamek.common.units.Entity;
 import megamek.common.units.IBuilding;
+import megamek.common.units.Infantry;
 import megamek.common.units.Mek;
 import megamek.common.units.Targetable;
 import megamek.common.weapons.handlers.AmmoWeaponHandler;
@@ -252,9 +253,20 @@ public class PlasmaCannonHandler extends AmmoWeaponHandler {
         if (targetIsConventionalInfantry) {
             // Pain-shunted conventional infantry halve flame damage (IO p. 78). Battle armor gets the same
             // reduction in calcHits(), where its damage total lives.
+            rememberInfantryDamage(toReturn, toReturn);
             toReturn = (int) applyPainShuntModifier(toReturn);
         }
         return toReturn;
+    }
+
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
+    @Override
+    protected double spilloverDamageFactor(Infantry infantry) {
+        return 1;
     }
 
     @Override

@@ -207,11 +207,7 @@ public class EnergyWeaponHandler extends WeaponHandler {
 
         toReturn = directBlowDamageAtTargetScale(toReturn);
         if (target.isConventionalInfantry()) {
-            toReturn = Compute.directBlowInfantryDamage(
-                  toReturn, getInfantryDamageClassShift(),
-                  resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
-                  ((Infantry) target).isMechanized(),
-                  toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
+            toReturn = rollInfantryDamage(toReturn, ((Infantry) target).isMechanized(), attackingEntity.getId(), 1);
         }
 
         toReturn = applyGlancingBlowModifier(toReturn, target.isConventionalInfantry());

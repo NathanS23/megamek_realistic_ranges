@@ -72,6 +72,9 @@ public class InfantryWeaponHandler extends WeaponHandler {
     @Serial
     private static final long serialVersionUID = 1425176802065536326L;
 
+    /** Whether this attack rolled D6s for extra damage against conventional infantry */
+    private boolean hasBurstDamage = false;
+
     /**
      *
      */
@@ -263,9 +266,12 @@ public class InfantryWeaponHandler extends WeaponHandler {
             heavyBurstDamageDealt = Compute.d6();
             damageDealt += heavyBurstDamageDealt;
         }
+        hasBurstDamage = (heavyBurstDamageDealt > 0) || (mountBurstDamageDealt > 0);
+        int unreducedDamage = damageDealt;
         if ((target instanceof Infantry) && ((Infantry) target).isMechanized()) {
             damageDealt /= 2;
         }
+        rememberInfantryDamage(unreducedDamage, damageDealt);
         // this doesn't work...
         if ((target instanceof IBuilding) && (weaponType.hasFlag(WeaponType.F_INF_NONPENETRATING))) {
             damageDealt = 0;
@@ -384,6 +390,17 @@ public class InfantryWeaponHandler extends WeaponHandler {
             return 1;
         }
         return damageDealt;
+    }
+
+    /** The burst dice are part of the platoon's single damage value, so all of that value can spill over. */
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return hasBurstDamage;
+    }
+
+    @Override
+    protected double spilloverDamageFactor(Infantry infantry) {
+        return infantry.isMechanized() ? 0.5 : 1;
     }
 
     /**

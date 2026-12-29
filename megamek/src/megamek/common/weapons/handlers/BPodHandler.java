@@ -94,17 +94,23 @@ public class BPodHandler extends AmmoWeaponHandler {
         double toReturn = 0;
         // we default to direct fire weapons for anti-infantry damage
         if (target.isConventionalInfantry()) {
-            toReturn = Compute.d6();
-            if (((Infantry) target).isMechanized()) {
-                toReturn /= 3;
-            } else {
-                toReturn /= 2;
-            }
-
-            toReturn = Math.max(1, toReturn);
+            double roll = Compute.d6();
+            double unmechanizedDamage = Math.max(1, roll / 2);
+            toReturn = ((Infantry) target).isMechanized() ? Math.max(1, roll / 3) : unmechanizedDamage;
+            rememberInfantryDamage((int) unmechanizedDamage, (int) toReturn);
         } else if (target instanceof BattleArmor) {
             toReturn = 1;
         }
         return (int) toReturn;
+    }
+
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
+    @Override
+    protected double spilloverDamageFactor(Infantry infantry) {
+        return infantry.isMechanized() ? 2.0 / 3 : 1;
     }
 }

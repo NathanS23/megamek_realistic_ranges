@@ -41,6 +41,7 @@ import megamek.common.actions.WeaponAttackAction;
 import megamek.common.compute.Compute;
 import megamek.common.game.Game;
 import megamek.common.loaders.EntityLoadingException;
+import megamek.common.units.Infantry;
 import megamek.common.weapons.DamageType;
 import megamek.server.totalWarfare.TWGameManager;
 
@@ -69,5 +70,15 @@ public class NailRivetGunHandler extends AmmoWeaponHandler {
     @Override
     protected int calcDamagePerHit() {
         return Compute.d6();
+    }
+
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
+    @Override
+    protected double spilloverDamageFactor(Infantry infantry) {
+        return 1;
     }
 }

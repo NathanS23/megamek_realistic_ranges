@@ -45,6 +45,7 @@ import megamek.common.game.Game;
 import megamek.common.loaders.EntityLoadingException;
 import megamek.common.units.Entity;
 import megamek.common.units.IBuilding;
+import megamek.common.units.Infantry;
 import megamek.common.units.Targetable;
 import megamek.common.weapons.handlers.AmmoWeaponHandler;
 import megamek.server.totalWarfare.TWGameManager;
@@ -134,6 +135,16 @@ public class MekMortarAntiPersonnelHandler extends AmmoWeaponHandler {
             // Burst fire damage rounds up
             return (int) Math.ceil(damage);
         }
+        return 1;
+    }
+
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return true;
+    }
+
+    @Override
+    protected double spilloverDamageFactor(Infantry infantry) {
         return 1;
     }
 

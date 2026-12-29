@@ -70,6 +70,12 @@ public class VehicleFlamerCoolHandler extends AmmoWeaponHandler {
         super(toHitData, weaponAttackAction, game, twGameManager);
     }
 
+    /** Coolant does not burst. */
+    @Override
+    protected boolean spillsOverToInfantry() {
+        return false;
+    }
+
     @Override
     protected void handleEntityDamage(Entity entityTarget, Vector<Report> vPhaseReport, IBuilding bldg, int hits,
           int nCluster, int bldgAbsorbs) {
