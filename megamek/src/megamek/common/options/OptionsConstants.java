@@ -378,6 +378,8 @@ public class OptionsConstants {
     public static final String ADVANCED_TAC_OPS_SENSORS = "tacops_sensors";
     /** House rule: doubles sensor, visual, ECM/ECCM and active probe ranges. */
     public static final String ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE = "house_double_sensor_range";
+    /** House rule: how far a unit is seen in double-blind depends on its size, movement, heat and weapons fire. */
+    public static final String ADVANCED_HOUSE_VISUAL_SPOTTING = "house_visual_spotting";
     public static final String ADVANCED_SUPPRESS_ALL_DB_MESSAGES = "suppress_all_double_blind_messages";
     public static final String ADVANCED_SUPPRESS_DB_BV = "suppress_double_blind_bv";
     public static final String ADVANCED_TEAM_VISION = "team_vision";

@@ -138,6 +138,7 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedRules, OptionsConstants.ADVANCED_DOUBLE_BLIND, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_TAC_OPS_SENSORS, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE, false);
+        addOption(advancedRules, OptionsConstants.ADVANCED_HOUSE_VISUAL_SPOTTING, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_SUPPRESS_ALL_DB_MESSAGES, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_SUPPRESS_DB_BV, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_TEAM_VISION, true);

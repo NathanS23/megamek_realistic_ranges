@@ -32,9 +32,20 @@
  */
 package megamek.common.compute;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Stream;
 import megamek.client.ui.Messages;
+import megamek.common.TagInfo;
 import megamek.common.ToHitData;
 import jakarta.annotation.Nullable;
+import megamek.common.actions.WeaponAttackAction;
+import megamek.common.board.Coords;
+import megamek.common.compute.scatter.Scatter;
+import megamek.common.enums.AirAttackMode;
+import megamek.common.equipment.WeaponMounted;
+import megamek.common.equipment.WeaponType;
+import megamek.common.game.Game;
 import megamek.common.units.Entity;
 import megamek.common.units.Targetable;
 import megamek.common.units.VTOL;
@@ -51,7 +62,19 @@ public final class AirProxyRules {
     /** The distance from the center hex of a cluster to its edge. */
     public static final int CLUSTER_RADIUS = 8;
 
+    /** The most bomb points that a proxy can carry, which is the load of a 100-ton fighter. */
+    public static final int MAX_BOMB_POINTS = 20;
+
     private static final int ATTACKER_MOVEMENT_MODIFIER = 2;
+
+    // Attack modes
+    private static final int MAX_STRAFING_HEXES = 5;
+    private static final int STRAFE_MODIFIER = 4;
+    private static final int STRIKE_MODIFIER = 2;
+    private static final int DIVE_BOMB_MODIFIER = 2;
+    private static final int TAG_BOMBING_MODIFIER = -2;
+    /** Bombs dropped from above this altitude in altitude bombing scatter farther. */
+    private static final int ACCURATE_BOMBING_ALTITUDE = 2;
 
     private AirProxyRules() {}
 
@@ -66,6 +89,11 @@ public final class AirProxyRules {
      */
     public static int elevationForAltitude(int altitude) {
         return (2 * altitude) + 1;
+    }
+
+    /** The reverse of {@link #elevationForAltitude(int)}. */
+    public static int altitudeForElevation(int elevation) {
+        return Math.max(0, (elevation - 1) / 2);
     }
 
     /**
@@ -133,4 +161,215 @@ public final class AirProxyRules {
     private static boolean isOnGround(Targetable unit) {
         return !isAirProxy(unit) && !unit.isAirborne() && !unit.isAirborneVTOLorWIGE();
     }
+
+    // region Attack modes
+
+    /** @return {@code true} if this is a proxy whose aircraft makes an attack run, see {@link AirAttackMode} */
+    public static boolean isOnAttackRun(Entity attacker) {
+        return isAirProxy(attacker) && (attacker.getAirAttackMode() != AirAttackMode.NONE);
+    }
+
+    /** VTOLs use the ground rules, so aircraft can attack them like other units on the ground map. */
+    private static boolean isAttackRunTarget(Targetable target) {
+        return !isAirProxy(target) && !target.isAirborne();
+    }
+
+    private static boolean isInCluster(Entity attacker, Targetable target) {
+        return (attacker.getPosition() != null) && (target.getPosition() != null)
+              && (attacker.getBoardId() == target.getBoardId())
+              && (attacker.getPosition().distance(target.getPosition()) <= CLUSTER_RADIUS);
+    }
+
+    /** @return {@code true} if an attack run on this target always counts as short range */
+    public static boolean isAtShortRange(Entity attacker, Targetable target) {
+        return isOnAttackRun(attacker) && isAttackRunTarget(target) && isInCluster(attacker, target);
+    }
+
+    private static boolean isBombAttack(@Nullable WeaponType weaponType) {
+        return (weaponType != null) && weaponType.hasAnyFlag(WeaponType.F_DIVE_BOMB, WeaponType.F_ALT_BOMB);
+    }
+
+    /**
+     * @return {@code true} if a proxy drops bombs with this attack. The aircraft flies over the target, so the hex of
+     *       the proxy does not matter for the line of sight and the firing arc.
+     */
+    public static boolean isBombRun(Entity attacker, @Nullable WeaponType weaponType) {
+        return isOnAttackRun(attacker) && isBombAttack(weaponType);
+    }
+
+    /**
+     * Checks the rules of the attack mode that a proxy is in.
+     *
+     * @return the reason why the attack is not possible, or {@code null} if the attack mode permits it
+     */
+    public static @Nullable String attackModeForbids(Game game, Entity attacker, Targetable target,
+          @Nullable WeaponMounted weapon) {
+        if (!isAirProxy(attacker) || (weapon == null)) {
+            return null;
+        }
+        AirAttackMode mode = attacker.getAirAttackMode();
+        WeaponType weaponType = weapon.getType();
+        if (mode == AirAttackMode.NONE) {
+            return isBombAttack(weaponType) ? Messages.getString("AirAttackMode.needsBombingMode") : null;
+        }
+        if (!isAttackRunTarget(target)) {
+            return Messages.getString("AirAttackMode.groundTargetsOnly");
+        }
+        if (!mode.isAllowedAt(attacker.getElevation())) {
+            return mode.describeLimits();
+        }
+        // TAG only marks the target, for example for the bombs that follow
+        if (!weaponType.hasFlag(WeaponType.F_TAG)) {
+            String reason = weaponForbiddenIn(game, mode, weapon);
+            if (reason != null) {
+                return reason;
+            }
+        }
+        if (isBombAttack(weaponType) && !isInCluster(attacker, target)) {
+            return Messages.getString("AirAttackMode.bombsInClusterOnly");
+        }
+        boolean isSingleTarget = (mode == AirAttackMode.STRIKE) || (mode == AirAttackMode.DIVE_BOMB);
+        if (isSingleTarget && declaredAttacks(game, attacker).findFirst()
+              .filter(first -> (first.getTargetId() != target.getId())
+                    || (first.getTargetType() != target.getTargetType()))
+              .isPresent()) {
+            return Messages.getString("WeaponAttackAction.CantSplitFire");
+        }
+        return null;
+    }
+
+    private static @Nullable String weaponForbiddenIn(Game game, AirAttackMode mode, WeaponMounted weapon) {
+        WeaponType weaponType = weapon.getType();
+        boolean isRightWeapon = switch (mode) {
+            case DIVE_BOMB -> weaponType.hasFlag(WeaponType.F_DIVE_BOMB);
+            case ALTITUDE_BOMB -> weaponType.hasFlag(WeaponType.F_ALT_BOMB);
+            default -> !isBombAttack(weaponType);
+        };
+        if (!isRightWeapon) {
+            return Messages.getString("AirAttackMode.wrongWeapon", mode.getDisplayName());
+        }
+        if (mode != AirAttackMode.STRAFE) {
+            return null;
+        }
+        // The same weapons as for aircraft that strafe on the ground map
+        if (CombinedArmsRules.usesStrafingWeaponRule(game)) {
+            return CombinedArmsRules.isStrafingWeapon(weapon) ? null
+                  : Messages.getString("WeaponAttackAction.StrafeBurstWeaponsOnly");
+        }
+        boolean isDirectFireEnergy = weaponType.hasFlag(WeaponType.F_FLAMER)
+              || (weaponType.hasFlag(WeaponType.F_DIRECT_FIRE)
+              && weaponType.hasAnyFlag(WeaponType.F_LASER, WeaponType.F_PPC));
+        return isDirectFireEnergy ? null : Messages.getString("WeaponAttackAction.StrafeDirectEnergyOnly");
+    }
+
+    private static Stream<WeaponAttackAction> declaredAttacks(Game game, Entity attacker) {
+        return game.getActionsVector().stream()
+              .filter(action -> action.getEntityId() == attacker.getId())
+              .filter(WeaponAttackAction.class::isInstance)
+              .map(WeaponAttackAction.class::cast);
+    }
+
+    public static boolean hasDeclaredAttack(Game game, Entity attacker) {
+        return declaredAttacks(game, attacker).findAny().isPresent();
+    }
+
+    /**
+     * @return the modifier for the attack mode. It replaces the modifier for the attacker's movement.
+     */
+    static ToHitData attackRunModifier(Game game, Entity attacker, Targetable target) {
+        AirAttackMode mode = attacker.getAirAttackMode();
+        int modifier = switch (mode) {
+            case STRAFE -> STRAFE_MODIFIER;
+            case STRIKE -> STRIKE_MODIFIER;
+            case DIVE_BOMB -> DIVE_BOMB_MODIFIER;
+            case ALTITUDE_BOMB -> attacker.getLowAltitudeLevel();
+            case NONE -> 0;
+        };
+        ToHitData toHit = new ToHitData();
+        toHit.addModifier(modifier, Messages.getString("AirAttackMode.modifier." + mode.name()));
+        if (mode.isBombing() && isMarkedWithTag(game, attacker, target)) {
+            toHit.addModifier(TAG_BOMBING_MODIFIER, Messages.getString("AirAttackMode.modifier.tag"));
+        }
+        return toHit;
+    }
+
+    /** @return {@code true} if a friend hit the target, its hex or a unit in its hex with TAG this turn */
+    private static boolean isMarkedWithTag(Game game, Entity attacker, Targetable target) {
+        for (TagInfo tag : game.getTagInfo()) {
+            if (!tag.missed && Compute.isFriendlyTagger(attacker, tag.attackerId, game)
+                  && (target.getPosition() != null) && target.getPosition().equals(tag.target.getPosition())
+                  && (target.getBoardId() == tag.target.getBoardId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return {@code true} if all targets of a strafing or altitude bombing run are in a straight line in the cluster,
+     *       so that there are no modifiers for secondary targets. A strafing run is up to 5 hexes long.
+     */
+    static boolean ignoresSecondaryTargets(Game game, Entity attacker, Targetable target) {
+        if (!isOnAttackRun(attacker)) {
+            return false;
+        }
+        int maxHexes = switch (attacker.getAirAttackMode()) {
+            case STRAFE -> MAX_STRAFING_HEXES;
+            case ALTITUDE_BOMB -> (2 * CLUSTER_RADIUS) + 1;
+            default -> 0;
+        };
+        Set<Coords> hexes = new HashSet<>();
+        for (Targetable other : Stream.concat(Stream.of(target),
+              declaredAttacks(game, attacker).map(attack -> attack.getTarget(game))).toList()) {
+            // In a double-blind game the client may not know a target any more
+            if (other == null) {
+                continue;
+            }
+            if (!isInCluster(attacker, other)) {
+                return false;
+            }
+            hexes.add(other.getPosition());
+        }
+        return isInLine(hexes, maxHexes);
+    }
+
+    /** @return {@code true} if a straight line of the given length can cover all the hexes */
+    private static boolean isInLine(Set<Coords> hexes, int maxHexes) {
+        for (Coords start : hexes) {
+            for (int direction = 0; direction < 6; direction++) {
+                Set<Coords> line = new HashSet<>();
+                for (int distance = 0; distance < maxHexes; distance++) {
+                    line.add(start.translated(direction, distance));
+                }
+                if (line.containsAll(hexes)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Finds where a bomb lands that missed: 1d6 hexes away in a random direction. In altitude bombing each altitude
+     * level above 2 adds a hex.
+     *
+     * @param target    the hex that the bomb was aimed at
+     * @param reduction the hexes to subtract for the abilities of the pilot
+     */
+    public static Coords scatterBomb(Entity attacker, Coords target, int reduction) {
+        int distance = Compute.d6(1) - reduction;
+        if (attacker.getAirAttackMode() == AirAttackMode.ALTITUDE_BOMB) {
+            distance += Math.max(0, attacker.getLowAltitudeLevel() - ACCURATE_BOMBING_ALTITUDE);
+        }
+        return Scatter.omnidirectional(target, Math.max(0, distance)).landing();
+    }
+
+    /** @return the elevation of a proxy after its attack run, which never takes it below altitude 1 */
+    public static int elevationAfterAttack(Entity proxy) {
+        int elevation = proxy.getElevation();
+        int loss = proxy.hasMadeAirAttack() ? 2 * proxy.getAirAttackMode().getAltitudeLoss() : 0;
+        return Math.min(elevation, Math.max(elevationForAltitude(1), elevation - loss));
+    }
+
+    // endregion
 }

@@ -63,6 +63,7 @@ import megamek.common.board.Coords;
 import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.enums.GamePhase;
 import megamek.common.enums.VariableRangeTargetingMode;
 import megamek.common.equipment.*;
@@ -350,6 +351,18 @@ public class FireControl {
     }
 
     /**
+     * @return {@code true} if the visual spotting rule is used and the shooter does not need to see the target itself,
+     *       because a friend sees it and the shooter can use that for indirect fire or through its C3 network
+     */
+    private boolean isKnownContactOfOthers(Entity shooter, Targetable target) {
+        return (target instanceof Entity entity)
+              && entity.isVisualContact(shooter.getOwner())
+              && (shooter.hasAnyC3System()
+              || shooter.getWeaponList().stream()
+              .anyMatch(weapon -> weapon.getType().hasIndirectFire()));
+    }
+
+    /**
      * Gets the toHit modifier common to both weapon and physical attacks
      *
      * @param shooter      The unit doing the shooting.
@@ -391,12 +404,20 @@ public class FireControl {
             return new ToHitData(TH_RNG_TOO_FAR);
         }
 
-        final int maxVisRange = game.getPlanetaryConditions().getVisualRange(shooter, shooter.isUsingSearchlight());
-        if (distance > maxVisRange) {
+        final int maxVisRange = VisualSpottingRules.appliesTo(game, shooter, target)
+              ? VisualSpottingRules.getEffectiveVisualSpotRange(game, shooter, (Entity) target)
+              : game.getPlanetaryConditions().getVisualRange(shooter, shooter.isUsingSearchlight());
+        final boolean isOutOfSight = (distance > maxVisRange) && !isKnownContactOfOthers(shooter, target);
+        final boolean isSensorLock = isOutOfSight && VisualSpottingRules.appliesTo(game, shooter, target)
+              && ((Entity) target).hasDetectedEntity(shooter.getOwner());
+        if (isOutOfSight && !isSensorLock) {
             return new ToHitData(TH_OUT_OF_VISUAL);
         }
 
         final ToHitData toHitData = new ToHitData();
+        if (isSensorLock) {
+            toHitData.addModifier(VisualSpottingRules.SENSOR_LOCK_MODIFIER, "target only on sensors");
+        }
 
         // If people are moving or lying down, there are consequences
         toHitData.append(getAttackerMovementModifier(game, shooter.getId(), shooterState.getMovementType()));
@@ -1795,6 +1816,10 @@ public class FireControl {
             return 0;
         }
 
+        if (EnemyEstimates.isUnidentified(entity, owner.getLocalPlayer())) {
+            return 0;
+        }
+
         if (isCommander(entity)) {
             return COMMANDER_UTILITY;
         } else if (isSubCommander(entity)) {
@@ -1846,7 +1871,10 @@ public class FireControl {
           final double expectedDamage) {
 
         final double existingDamage = owner.getDamageAlreadyAssigned(target);
-        final int targetHP = Compute.getTargetTotalHP(owner.getGame(), target);
+        final int targetHP = ((target instanceof Entity entity)
+              && EnemyEstimates.isUnidentified(entity, owner.getLocalPlayer()))
+              ? EnemyEstimates.hitPoints(entity, owner.getLocalPlayer())
+              : Compute.getTargetTotalHP(owner.getGame(), target);
         final double damageFraction = (existingDamage + expectedDamage) / ((double) targetHP);
         final double previousDamageFraction = existingDamage / ((double) targetHP);
 
@@ -1887,6 +1915,9 @@ public class FireControl {
     double calcTargetPotentialDamage(final Targetable target) {
         if (!(target instanceof Entity entity)) {
             return 0;
+        }
+        if (EnemyEstimates.isUnidentified(entity, owner.getLocalPlayer())) {
+            return EnemyEstimates.unidentifiedDamageAtRange(entity, 1, owner.getLocalPlayer());
         }
         return getMaxDamageAtRange(entity, 1, false, false) + ArtilleryReach.directFireArtilleryDamage(entity);
     }
@@ -3269,7 +3300,8 @@ public class FireControl {
 
             // don't spot sensor returns
             if ((target.getTargetType() == Targetable.TYPE_ENTITY) &&
-                  ((Entity) target).isSensorReturn(spotter.getOwner())) {
+                  ((Entity) target).isSensorReturn(spotter.getOwner()) &&
+                  !((Entity) target).isVisualContact(spotter.getOwner())) {
                 continue;
             }
 
@@ -3794,8 +3826,12 @@ public class FireControl {
 
         try {
             boolean fireResistant = false;
+            boolean isUnidentified = (target instanceof Entity entity)
+                  && EnemyEstimates.isUnidentified(entity, owner.getLocalPlayer());
             if (target instanceof Entity) {
                 targetEntity = (Entity) target;
+            }
+            if ((targetEntity != null) && !isUnidentified) {
                 final int armorType = targetEntity.getArmorType(0);
                 if (targetEntity instanceof Mek) {
                     targetEntity.getArmorType(1);
@@ -3878,7 +3914,7 @@ public class FireControl {
                     }
                 }
                 // On his last legs
-                if (Entity.DMG_HEAVY <= targetEntity.getDamageLevel()) {
+                if (!isUnidentified && (Entity.DMG_HEAVY <= targetEntity.getDamageLevel())) {
                     msg.append("\n\tTarget is heavily damaged... ");
                     preferredAmmo = getClusterAmmo(validAmmo, weaponType, range);
                     if (preferredAmmo != null) {
@@ -3888,7 +3924,7 @@ public class FireControl {
                     }
                 }
                 // He's running hot.
-                if (9 <= targetEntity.getHeat() && !fireResistant) {
+                if (!isUnidentified && (9 <= targetEntity.getHeat()) && !fireResistant) {
                     msg.append("\n\tTarget is at ").append(targetEntity.getHeat()).append(" heat... ");
                     preferredAmmo = getHeatAmmo(validAmmo, weaponType, range);
                     if (preferredAmmo != null) {

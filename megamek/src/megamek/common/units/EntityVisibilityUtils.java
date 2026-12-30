@@ -35,6 +35,7 @@ package megamek.common.units;
 
 import jakarta.annotation.Nullable;
 import megamek.common.Player;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.game.Game;
 import megamek.common.options.OptionsConstants;
 import megamek.logging.MMLogger;
@@ -100,7 +101,8 @@ public class EntityVisibilityUtils {
               .getOptions()
               .booleanOption(OptionsConstants.ADVANCED_AERO_RULES_STRATOPS_ADVANCED_SENSORS);
 
-        boolean usesSensors = usesAdvancedTacOpsSensors || usesAdvancedStratOpsSensors;
+        boolean usesSensors = usesAdvancedTacOpsSensors || usesAdvancedStratOpsSensors
+              || VisualSpottingRules.isActive(entity.getGame());
 
         boolean sensorsDetectAll = entity.getGame()
               .getOptions()

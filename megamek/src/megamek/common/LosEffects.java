@@ -45,6 +45,7 @@ import megamek.common.board.Coords;
 import megamek.common.board.CrossBoardAttackHelper;
 import megamek.common.board.FloorTarget;
 import megamek.common.compute.Compute;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.equipment.MiscType;
 import megamek.common.game.Game;
 import megamek.common.game.IGame;
@@ -98,6 +99,8 @@ public class LosEffects {
         public boolean underWaterCombat;
         public boolean lowAltitude = false;
         public boolean targetEntity = true;
+        /** The unit whose glow may show through woods (visual spotting house rule), if there is one. */
+        public Entity thermalTarget;
         public boolean targetInfantry;
         public boolean targetIsMek;
         public boolean attackerIsMek;
@@ -166,6 +169,8 @@ public class LosEffects {
     int lightWoods = 0;
     int heavyWoods = 0;
     int ultraWoods = 0;
+    /** By how much the glow of a hot target lowers the density of the woods when they are checked for blocking LOS. */
+    int thermalWoodsReduction = 0;
     int lightSmoke = 0;
     int bapReduceSmoke = 0;
     int heavySmoke = 0;
@@ -725,6 +730,7 @@ public class LosEffects {
         ai.targetIsMek = target instanceof Mek;
         if (ai.targetEntity) {
             ai.targetId = target.getId();
+            ai.thermalTarget = (Entity) target;
         }
 
         // Adjust units' altitudes for low-altitude map LOS calculations
@@ -938,13 +944,15 @@ public class LosEffects {
         // own hexes, so those endpoints are handled here.
         addEruptingGeyserEndpointBlock(game, ai, finalLoS);
 
+        finalLoS.thermalWoodsReduction = VisualSpottingRules.thermalWoodsReduction(game, ai.thermalTarget, finalLoS);
+
         finalLoS.hasLoS = !finalLoS.blocked &&
               (finalLoS.screen < 1) &&
               (finalLoS.plantedFields < 6) &&
               (finalLoS.heavyIndustrial < 3) &&
               ((finalLoS.lightWoods + finalLoS.lightSmoke) +
                     ((finalLoS.heavyWoods + finalLoS.heavySmoke) * 2) +
-                    (finalLoS.ultraWoods * 3) < 3);
+                    (finalLoS.ultraWoods * 3) - finalLoS.thermalWoodsReduction < 3);
 
         int combinedWoodsSmoke = (finalLoS.lightWoods + finalLoS.lightSmoke)
               + ((finalLoS.heavyWoods + finalLoS.heavySmoke) * 2)
@@ -1080,7 +1088,8 @@ public class LosEffects {
             // Woods and smoke effects are combined for blocking threshold (TW LOS rules).
             // This matches the hasLoS calculation in calculateLos().
             int combinedWoodsSmokeTotal = (lightWoods + lightSmoke)
-                  + ((heavyWoods + heavySmoke) * 2);
+                  + ((heavyWoods + heavySmoke) * 2)
+                  - thermalWoodsReduction;
             if (combinedWoodsSmokeTotal >= 3) {
                 logger.debug("losModifiers: BLOCKED by woods+smoke (combined:{}, "
                             + "lightWoods:{} heavyWoods:{} lightSmoke:{} heavySmoke:{})",

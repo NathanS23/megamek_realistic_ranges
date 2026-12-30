@@ -55,6 +55,7 @@ import megamek.common.actions.WeaponAttackAction;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeECM;
 import megamek.common.compute.ComputeSideTable;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.equipment.AmmoMounted;
 import megamek.common.equipment.AmmoType;
 import megamek.common.equipment.WeaponMounted;
@@ -155,6 +156,13 @@ public class ComputeTerrainMods {
 
         // add in LOS mods that we've been keeping
         toHit.append(losMods);
+
+        // House rule: targets that only show on sensors are harder to hit
+        int sensorLockModifier = isStrafing ? 0
+              : VisualSpottingRules.sensorLockModifier(game, attacker, target, isIndirect, los);
+        if (sensorLockModifier != 0) {
+            toHit.addModifier(sensorLockModifier, Messages.getString("WeaponAttackAction.SensorLock"));
+        }
 
         // Attacker Terrain
         toHit.append(Compute.getAttackerTerrainModifier(game, attacker.getId()));

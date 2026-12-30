@@ -50,6 +50,7 @@ import megamek.common.board.Coords;
 import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.enums.BuildingType;
 import megamek.common.game.Game;
 import megamek.common.units.*;
@@ -844,6 +845,9 @@ public class PlanetaryConditions implements Serializable {
     public int getVisualRange(Entity en, boolean targetIlluminated) {
         if (AirProxyRules.isBlind(en)) {
             return 0;
+        }
+        if (VisualSpottingRules.usesReferenceRange(en)) {
+            return VisualSpottingRules.referenceRange(en, targetIlluminated);
         }
         return CombinedArmsRules.sensorRange(en, getBaseVisualRange(en, targetIlluminated));
     }

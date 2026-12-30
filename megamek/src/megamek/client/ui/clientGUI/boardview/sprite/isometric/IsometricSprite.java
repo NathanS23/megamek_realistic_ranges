@@ -46,6 +46,7 @@ import megamek.common.board.Coords;
 import megamek.common.options.IGameOptions;
 import megamek.common.options.OptionsConstants;
 import megamek.common.units.Entity;
+import megamek.common.units.EntityVisibilityUtils;
 
 /**
  * Sprite used for isometric rendering to render an entity partially hidden behind a hill.
@@ -252,20 +253,7 @@ public class IsometricSprite extends HexSprite {
      *
      */
     private boolean onlyDetectedBySensors() {
-        boolean sensors = (bv.game.getOptions().booleanOption(OptionsConstants.ADVANCED_TAC_OPS_SENSORS) ||
-              bv.game.getOptions()
-                    .booleanOption(OptionsConstants.ADVANCED_AERO_RULES_STRATOPS_ADVANCED_SENSORS));
-        boolean sensorsDetectAll = bv.game.getOptions().booleanOption(OptionsConstants.ADVANCED_SENSORS_DETECT_ALL);
-        boolean doubleBlind = bv.game.getOptions().booleanOption(OptionsConstants.ADVANCED_DOUBLE_BLIND);
-        boolean hasVisual = entity.hasSeenEntity(bv.getLocalPlayer());
-        boolean hasDetected = entity.hasDetectedEntity(bv.getLocalPlayer());
-
-        return sensors &&
-              doubleBlind &&
-              !sensorsDetectAll &&
-              !trackThisEntitiesVisibilityInfo(entity) &&
-              hasDetected &&
-              !hasVisual;
+        return EntityVisibilityUtils.onlyDetectedBySensors(bv.getLocalPlayer(), entity);
     }
 
     @Override

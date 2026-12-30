@@ -50,6 +50,7 @@ import megamek.common.SimpleTechLevel;
 import megamek.common.TechAdvancement;
 import megamek.common.ToHitData;
 import megamek.common.board.Coords;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.AimingMode;
 import megamek.common.enums.AvailabilityValue;
@@ -315,8 +316,8 @@ public class VTOL extends Tank implements IBomber {
 
     @Override
     public boolean isBomber() {
-        return (game != null)
-              && gameOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_VTOL_ATTACKS);
+        return isAirProxy() || ((game != null)
+              && gameOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_VTOL_ATTACKS));
     }
 
     @Override
@@ -326,7 +327,8 @@ public class VTOL extends Tank implements IBomber {
 
     @Override
     public int getMaxExtBombPoints() {
-        return (int) Math.round(getWeight() / 5);
+        // The weight of a proxy says nothing about its aircraft
+        return isAirProxy() ? AirProxyRules.MAX_BOMB_POINTS : (int) Math.round(getWeight() / 5);
     }
 
     @Override

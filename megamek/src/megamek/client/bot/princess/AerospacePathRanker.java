@@ -1798,7 +1798,7 @@ public class AerospacePathRanker extends BasicPathRanker {
             }
             if (isGroundTargetCandidate(mover, enemy, game)) {
                 anyGroundTarget = true;
-                remainingEnemyHitPoints += enemy.getTotalArmor() + enemy.getTotalInternal();
+                remainingEnemyHitPoints += EnemyEstimates.hitPoints(enemy, getOwner().getLocalPlayer());
             }
         }
         if (!anyGroundTarget) {

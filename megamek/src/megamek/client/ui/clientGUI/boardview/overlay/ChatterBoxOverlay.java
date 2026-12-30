@@ -851,7 +851,7 @@ public class ChatterBoxOverlay implements KeyListener, IDisplayable, IPreference
                     if (cb.history.size() > ChatterBox.MAX_HISTORY) {
                         cb.history.removeLast();
                     }
-                    client.sendChat(message);
+                    cb.sendChat(message);
                     clearMessage();
                     cb.setMessage("");
                 }

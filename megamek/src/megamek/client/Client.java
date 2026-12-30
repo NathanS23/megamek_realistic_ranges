@@ -788,6 +788,8 @@ public class Client extends AbstractClient {
             entity.setDetectedByEnemy(packet.getBooleanValue(3));
             entity.setWhoCanSee(packet.getPlayerVector(4));
             entity.setWhoCanDetect(packet.getPlayerVector(5));
+            Vector<Player> oldVisualContactOf = entity.getVisualContactOf();
+            entity.setVisualContactOf(packet.getPlayerVector(6));
 
             // The server also sends indicators that carry no change; only notify listeners when the visibility
             // state in fact changed, as each change event makes the UI redo entity sprites and images
@@ -795,7 +797,8 @@ public class Client extends AbstractClient {
                   || (entity.isVisibleToEnemy() != oldVisibleToEnemy)
                   || (entity.isDetectedByEnemy() != oldDetectedByEnemy)
                   || !Objects.equals(entity.getWhoCanSee(), oldWhoCanSee)
-                  || !Objects.equals(entity.getWhoCanDetect(), oldWhoCanDetect);
+                  || !Objects.equals(entity.getWhoCanDetect(), oldWhoCanDetect)
+                  || !Objects.equals(entity.getVisualContactOf(), oldVisualContactOf);
 
             if (changed) {
                 game.processGameEvent(new GameEntityChangeEvent(this, entity));

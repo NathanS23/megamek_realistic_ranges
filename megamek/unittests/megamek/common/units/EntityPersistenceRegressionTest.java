@@ -401,6 +401,7 @@ class EntityPersistenceRegressionTest {
               (owner, field) -> addTo(owner, field, new INarcPod(1, INarcPod.HOMING, 0)));
         changes.put("Entity.iNarcPods", (owner, field) -> addTo(owner, field, new INarcPod(1, INarcPod.HOMING, 0)));
         changes.put("Entity.carriedObjects", (owner, field) -> putIn(owner, field, 0, new ObjectiveMarker()));
+        changes.put("Entity.visualContactOf", (owner, field) -> addTo(owner, field, new Player(1, "Enemy")));
         changes.put("Tank.jammedWeapons",
               (owner, field) -> addTo(owner, field, ((Entity) owner).getEquipment().get(0)));
         return changes;

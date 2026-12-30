@@ -606,7 +606,7 @@ public class ArtilleryTargetingControl {
                     continue;
                 }
                 boolean isDesignated = owner.getDesignatedTagTargets().contains(enemyEntity.getId());
-                double value = tagTargetValue(enemyEntity);
+                double value = tagTargetValue(enemyEntity, owner.getLocalPlayer());
                 boolean better = (isDesignated && !chosenIsDesignated)
                       || ((isDesignated == chosenIsDesignated) && (value > bestValue));
                 if (better) {
@@ -1585,7 +1585,7 @@ public class ArtilleryTargetingControl {
                 rejectedReasons.append(target.getDisplayName()).append(": ").append(wfi.getToHit().getDesc());
                 continue;
             }
-            double score = tagTargetValue(target) * hitProbability;
+            double score = tagTargetValue(target, owner.getLocalPlayer()) * hitProbability;
             boolean isDesignated = owner.getDesignatedTagTargets().contains(target.getId());
             if (isDesignated && (score > designatedBestScore)) {
                 designatedBestScore = score;
@@ -1606,7 +1606,8 @@ public class ArtilleryTargetingControl {
         } else {
             LOGGER.debug("[TAG] {}: {} best TAG target {} (value {}, probability {}){}",
                   owner.getLocalPlayer().getName(), shooter.getDisplayName(),
-                  chosen.getTarget().getDisplayName(), tagTargetValue(chosen.getTarget()),
+                  chosen.getTarget().getDisplayName(),
+                  tagTargetValue(chosen.getTarget(), owner.getLocalPlayer()),
                   chosen.getProbabilityToHit(),
                   (designatedFireInfo != null) ? " (player-designated)" : "");
         }
@@ -1618,6 +1619,7 @@ public class ArtilleryTargetingControl {
      * by the TAG-spotter positioning in {@link BasicPathRanker}.
      *
      * @param target A candidate TAG/homing target
+     * @param viewer The bot's player, as a unit it has not identified is valued by its type and weight class
      *
      * @return A relative "worth killing" value for ranking targets - the target's CURRENT battle value (BV), which
      *       reflects damage already taken (a battered unit is worth less), for an entity (so an assault outranks a
@@ -1625,27 +1627,28 @@ public class ArtilleryTargetingControl {
      *       targets (ranked by to-hit alone). Floored at {@code 1.0} so even a deprioritized target still ranks by its
      *       hit probability.
      */
-    static double tagTargetValue(Targetable target) {
+    static double tagTargetValue(Targetable target, Player viewer) {
         if (!(target instanceof Entity entity)) {
             return 1.0;
         }
         // Current (damage-adjusted) BV, not initial BV, so a battered high-tonnage unit is valued by what is left of it.
-        return tagTargetValue(entity, entity.calculateBattleValue());
+        return tagTargetValue(entity, EnemyEstimates.battleValue(entity, viewer), viewer);
     }
 
     /**
-     * Same as {@link #tagTargetValue(Targetable)}, but with the entity's current Battle Value supplied by the
+     * Same as {@link #tagTargetValue(Targetable, Player)}, but with the entity's current Battle Value supplied by the
      * caller. A BV calculation is expensive (for C3 units it rescans the whole network), so callers that evaluate
      * many targets repeatedly - the path rankers - pass a cached value instead (see issue #8443).
      *
      * @param entity             A candidate TAG/homing target
      * @param currentBattleValue The entity's current (damage-adjusted) Battle Value
+     * @param viewer             The bot's player
      *
      * @return The relative "worth killing" value, floored at {@code 1.0}
      */
-    static double tagTargetValue(Entity entity, double currentBattleValue) {
+    static double tagTargetValue(Entity entity, double currentBattleValue, Player viewer) {
         double value = Math.max(1.0, currentBattleValue);
-        if (entity.isCrippled()) {
+        if (!EnemyEstimates.isUnidentified(entity, viewer) && entity.isCrippled()) {
             // Already mission-killed: don't spend a TAG/homing strike finishing it while real threats remain.
             value *= CRIPPLED_TARGET_TAG_FACTOR;
         }

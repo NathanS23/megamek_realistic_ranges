@@ -217,18 +217,20 @@ public class InfantryPathRanker extends BasicPathRanker {
                     useLOSRange) * damageDiscount);
 
         //in general if an enemy can end its position in range, it can hit me
-        returnResponse.addToEstimatedEnemyDamage(
-              ((InfantryFireControl) getOwner().getFireControl(FireControlType.Infantry)).getMaxDamageAtRange(
+        double enemyDamage = EnemyEstimates.isUnidentified(enemy, getOwner().getLocalPlayer())
+              ? EnemyEstimates.unidentifiedDamageAtRange(enemy, range, getOwner().getLocalPlayer())
+              : ((InfantryFireControl) getOwner().getFireControl(FireControlType.Infantry)).getMaxDamageAtRange(
                     blankEnemyPath,
                     path,
                     range,
                     useExtremeRange,
-                    useLOSRange) * damageDiscount);
+                    useLOSRange);
+        returnResponse.addToEstimatedEnemyDamage(enemyDamage * damageDiscount);
 
         //It is especially embarrassing if the enemy can move behind or flank me and then kick me
         if (canFlankAndKick(enemy, behind, leftFlank, rightFlank, myFacing)) {
             returnResponse.addToEstimatedEnemyDamage(
-                  Math.ceil(enemy.getWeight() / 5.0) *
+                  Math.ceil(EnemyEstimates.weight(enemy, getOwner().getLocalPlayer()) / 5.0) *
                         damageDiscount);
         }
         return returnResponse;

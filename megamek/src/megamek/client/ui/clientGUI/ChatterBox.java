@@ -52,12 +52,15 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 
+import jakarta.annotation.Nullable;
 import megamek.client.Client;
 import megamek.client.commands.ClientCommand;
 import megamek.client.ui.Messages;
 import megamek.client.ui.dialogs.PlayerListDialog;
 import megamek.client.ui.panels.phaseDisplay.AbstractPhaseDisplay;
+import megamek.client.ui.panels.phaseDisplay.ActionPhaseDisplay;
 import megamek.client.ui.util.UIUtil;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.event.GameListenerAdapter;
 import megamek.common.event.GamePhaseChangeEvent;
 import megamek.common.event.GameTurnChangeEvent;
@@ -67,6 +70,8 @@ import megamek.common.event.entity.GameEntityRemoveEvent;
 import megamek.common.event.player.GamePlayerChangeEvent;
 import megamek.common.event.player.GamePlayerChatEvent;
 import megamek.common.preference.PreferenceManager;
+import megamek.common.units.Entity;
+import megamek.server.commands.AirModeCommand;
 
 /**
  * ChatterBox keeps track of a player list and a (chat) message buffer. Although it is not an AWT component, it keeps
@@ -272,7 +277,7 @@ public class ChatterBox implements KeyListener {
             historyBookmark = -1;
 
             if (!inputField.getText().startsWith(ClientCommand.CLIENT_COMMAND)) {
-                client.sendChat(inputField.getText());
+                sendChat(inputField.getText());
             } else {
                 systemMessage(clientGUI.runCommand(inputField.getText()));
             }
@@ -289,6 +294,42 @@ public class ChatterBox implements KeyListener {
             fetchHistory();
         }
         moveToEnd();
+    }
+
+    /**
+     * Sends a chat message that the player typed. When it is an /airmode command without a unit ID, this adds the ID of
+     * the selected unit.
+     */
+    public void sendChat(String message) {
+        String[] words = message.trim().split("\\s+");
+        AirModeCommand.Request request = words[0].equals("/" + AirModeCommand.NAME)
+              ? AirModeCommand.Request.parse(words) : null;
+        if (request == null) {
+            client.sendChat(message);
+            return;
+        }
+
+        Entity unit = (request.unitId() == null) ? findSelectedAirProxy()
+              : client.getGame().getEntity(request.unitId());
+        if (unit != null) {
+            // The server does not know about attacks before the player is done. The new mode would change them.
+            if ((request.mode() != null) && AirProxyRules.hasDeclaredAttack(client.getGame(), unit)) {
+                systemMessage(Messages.getString("AirModeCommand.clearAttacks", unit.getDisplayName()));
+                return;
+            }
+            request = new AirModeCommand.Request(unit.getId(), request.mode());
+        }
+        client.sendChat(request.toMessage());
+    }
+
+    /** Finds the unit whose turn it is or, if that is not an AirProxy, the one in the unit display. */
+    private @Nullable Entity findSelectedAirProxy() {
+        if ((clientGUI.getCurrentPanel() instanceof ActionPhaseDisplay display)
+              && AirProxyRules.isAirProxy(display.currentEntity())) {
+            return display.currentEntity();
+        }
+        Entity displayedUnit = clientGUI.getDisplayedUnit();
+        return AirProxyRules.isAirProxy(displayedUnit) ? displayedUnit : null;
     }
 
     public String fetchHistory() {

@@ -69,11 +69,14 @@ import megamek.common.board.Board;
 import megamek.common.board.BoardLocation;
 import megamek.common.board.BoardType;
 import megamek.common.board.Coords;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.ComputeECM;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.enums.*;
+import megamek.common.enums.AirAttackMode;
 import megamek.common.equipment.*;
 import megamek.common.equipment.enums.BombType;
 import megamek.common.equipment.enums.BombType.BombTypeEnum;
@@ -874,6 +877,19 @@ public abstract class Entity extends TurnOrdered
      * Check to see what players have detected this entity with sensors, for double-blind play.
      */
     private Vector<Player> entityDetectedBy = new Vector<>();
+
+    /** The players whose units have this unit in sight, even if too far away to identify it (visual spotting rule). */
+    private Vector<Player> visualContactOf = new Vector<>();
+
+    // The last rounds in which this unit fired weapons, or 0 if it never did (visual spotting rule)
+    private int lastRoundFired = 0;
+    private int lastRoundFiredSmallArms = 0;
+    private int lastRoundFiredHeavy = 0;
+    private int lastRoundFiredMissiles = 0;
+
+    // The attack run of the aircraft that an AirProxy stands in for, and whether it has attacked this turn
+    private AirAttackMode airAttackMode = AirAttackMode.NONE;
+    private boolean madeAirAttack = false;
 
     /**
      * Contains the ids of all entities that have been detected by this entity's sensors. Used for double-blind on space
@@ -11737,7 +11753,8 @@ public abstract class Entity extends TurnOrdered
      */
     public boolean hasDetectedEntity(Player p) {
         // No sensors - no one detects anything
-        if ((game == null) || !gameOptions().booleanOption(OptionsConstants.ADVANCED_TAC_OPS_SENSORS)) {
+        if ((game == null) || (!gameOptions().booleanOption(OptionsConstants.ADVANCED_TAC_OPS_SENSORS)
+              && !VisualSpottingRules.isActive(game))) {
             return false;
         }
         // Null players detect nothing
@@ -11787,7 +11804,8 @@ public abstract class Entity extends TurnOrdered
 
         boolean sensors = (gameOptions().booleanOption(OptionsConstants.ADVANCED_TAC_OPS_SENSORS) ||
                            gameOptions()
-                                   .booleanOption(OptionsConstants.ADVANCED_AERO_RULES_STRATOPS_ADVANCED_SENSORS));
+                                   .booleanOption(OptionsConstants.ADVANCED_AERO_RULES_STRATOPS_ADVANCED_SENSORS) ||
+                           VisualSpottingRules.isActive(game));
         boolean sensorsDetectAll = gameOptions().booleanOption(OptionsConstants.ADVANCED_SENSORS_DETECT_ALL);
         boolean doubleBlind = gameOptions().booleanOption(OptionsConstants.ADVANCED_DOUBLE_BLIND);
 
@@ -11797,6 +11815,115 @@ public abstract class Entity extends TurnOrdered
                !sensorsDetectAll &&
                !hasSeenEntity(spotter) &&
                hasDetectedEntity(spotter);
+    }
+
+    public Vector<Player> getVisualContactOf() {
+        if (visualContactOf == null) {
+            // Saved games from before the visual spotting rule
+            visualContactOf = new Vector<>();
+        }
+        return visualContactOf;
+    }
+
+    public void setVisualContactOf(Vector<Player> players) {
+        visualContactOf = players;
+    }
+
+    /**
+     * @param player the player looking for this unit
+     *
+     * @return {@code true} if the visual spotting rule is used and a unit of the player, or of a teammate when team
+     *       vision is on, has this unit in sight, whether identified or not
+     */
+    public boolean isVisualContact(@Nullable Player player) {
+        if ((player == null) || !VisualSpottingRules.isActive(game)) {
+            return false;
+        }
+        if (player.isObserver()) {
+            return getVisualContactOf().stream().anyMatch(other -> other.isEnemyOf(getOwner()));
+        }
+        boolean isTeamVision = gameOptions().booleanOption(OptionsConstants.ADVANCED_TEAM_VISION);
+        return getVisualContactOf().stream()
+              .anyMatch(other -> other.equals(player) || (isTeamVision && !other.isEnemyOf(player)));
+    }
+
+    /**
+     * @param player the player who wants to attack this unit
+     *
+     * @return {@code true} if the player knows enough about this unit to attack it. Normally a unit that only shows on
+     *       sensors cannot be attacked, but under the visual spotting rule it can be, at a penalty.
+     */
+    public boolean canBeTargetedBy(Player player) {
+        return (!isSensorReturn(player) && hasSeenEntity(player))
+              || (VisualSpottingRules.isActive(game) && hasDetectedEntity(player));
+    }
+
+    /**
+     * Records that this unit fired a weapon.
+     *
+     * @param round      the current round
+     * @param signature  how visible the weapon's fire is
+     * @param isMissiles {@code true} if the weapon launched missiles
+     */
+    public void markWeaponFired(int round, VisualSpottingRules.WeaponSignature signature, boolean isMissiles) {
+        switch (signature) {
+            case NONE -> {
+                return;
+            }
+            case SMALL_ARMS -> lastRoundFiredSmallArms = round;
+            case STANDARD -> lastRoundFired = round;
+            case HEAVY -> {
+                lastRoundFired = round;
+                lastRoundFiredHeavy = round;
+            }
+        }
+        if (isMissiles) {
+            lastRoundFiredMissiles = round;
+        }
+    }
+
+    /** @return how this unit attacks the ground this turn if it is an AirProxy */
+    public AirAttackMode getAirAttackMode() {
+        // Games that were saved before this was added have no value
+        return (airAttackMode == null) ? AirAttackMode.NONE : airAttackMode;
+    }
+
+    public void setAirAttackMode(AirAttackMode airAttackMode) {
+        this.airAttackMode = airAttackMode;
+    }
+
+    /** @return {@code true} if this is an AirProxy that has attacked this turn */
+    public boolean hasMadeAirAttack() {
+        return madeAirAttack;
+    }
+
+    public void setMadeAirAttack(boolean madeAirAttack) {
+        this.madeAirAttack = madeAirAttack;
+    }
+
+    /** @return the altitude on the low altitude map of the aircraft that this AirProxy stands in for, otherwise 0 */
+    public int getLowAltitudeLevel() {
+        return AirProxyRules.isAirProxy(this) ? AirProxyRules.altitudeForElevation(getElevation()) : 0;
+    }
+
+    /** @return the last round in which this unit fired anything but infantry small arms, or 0 */
+    public int getLastRoundFired() {
+        return lastRoundFired;
+    }
+
+    /** @return the last round in which this unit fired infantry small arms, or 0 */
+    public int getLastRoundFiredSmallArms() {
+        return lastRoundFiredSmallArms;
+    }
+
+    /** @return the last round in which this unit fired a very visible weapon, such as a PPC, or 0 */
+    public int getLastRoundFiredHeavy() {
+        return lastRoundFiredHeavy;
+    }
+
+    /** @return the last round in which this unit launched missiles, or 0 */
+    public int getLastRoundFiredMissiles() {
+        return lastRoundFiredMissiles;
     }
 
     protected int applyGravityEffectsOnMP(int MP) {
@@ -14092,6 +14219,15 @@ public abstract class Entity extends TurnOrdered
         clearNarcAndiNarcPods();
         // Orders given to the unit's bot in this battle, such as a flee order, must not steer it in the next one
         setUnitOrders(UnitOrders.NONE);
+
+        // Who saw this unit, and the weapons it fired, which make it easier to see
+        setVisualContactOf(new Vector<>());
+        lastRoundFired = 0;
+        lastRoundFiredSmallArms = 0;
+        lastRoundFiredHeavy = 0;
+        lastRoundFiredMissiles = 0;
+        airAttackMode = AirAttackMode.NONE;
+        madeAirAttack = false;
 
         // Artillery: fire adjustment and auto hit hexes, and which enemy teams have spotted this unit off board
         aTracker.clearAllModifiers();

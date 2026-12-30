@@ -905,8 +905,7 @@ public final class Game extends AbstractGame implements Serializable,
                 !otherEntity.isOffBoard() &&
                 otherEntity.isTargetable() &&
                 !otherEntity.isHidden() &&
-                !otherEntity.isSensorReturn(entity.getOwner()) &&
-                otherEntity.hasSeenEntity(entity.getOwner()) &&
+                otherEntity.canBeTargetedBy(entity.getOwner()) &&
                 (entity.isEnemyOf(otherEntity) || (friendlyFire && (entity.getId() != otherEntity.getId())))) {
                 // Air to Ground - target must be on flight path
                 if (Compute.isAirToGround(entity, otherEntity)) {

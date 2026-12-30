@@ -1,6 +1,7 @@
 # Stand-in on the ground map for an aircraft that flies on a separate low altitude map.
 # Copy this file and change the model. It must keep starting with "AirProxy", for example AirProxy-MSF-42.
 # Add the weapons of the aircraft to the Front, Right, Left and Rear Equipment blocks.
+# Choose its bombs in the lobby. In the game, type /airmode strafe, strike, dive or bomb before it attacks the ground.
 # The armor and speed break the construction rules, so the game needs the option "Allow invalid unit designs".
 
 <UnitType>

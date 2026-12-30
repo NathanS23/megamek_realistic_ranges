@@ -403,7 +403,8 @@ public class ComputeToHit {
         // check LOS (indirect LOS is from the spotter)
         LosEffects los;
         ToHitData losMods;
-        if (isIndirect && ae.hasAbility(OptionsConstants.GUNNERY_OBLIQUE_ATTACKER) && !underWater) {
+        if ((isIndirect && ae.hasAbility(OptionsConstants.GUNNERY_OBLIQUE_ATTACKER) && !underWater)
+              || AirProxyRules.isBombRun(ae, weaponType)) {
             los = new LosEffects();
             losMods = new ToHitData();
         } else if (!isIndirect || (spotter == null)) {

@@ -1338,7 +1338,7 @@ public class Compute {
         return false;
     }
 
-    private static boolean isFriendlyTagger(Entity attacker, int taggerId, Game game) {
+    static boolean isFriendlyTagger(Entity attacker, int taggerId, Game game) {
         Entity tagger = game.getEntity(taggerId);
         return (tagger != null) && (tagger.getOwner() != null) && (attacker.getOwner() != null)
               && !tagger.getOwner().isEnemyOf(attacker.getOwner());
@@ -1617,7 +1617,9 @@ public class Compute {
 
         // determine base distance & range bracket
         int distance = effectiveWeaponDistance(game, attackingEntity, weapon, target, isStrafing);
-        int range = RangeType.rangeBracket(distance, weaponRanges, useExtremeRange, useLOSRange);
+        boolean isShortRangeAttackRun = AirProxyRules.isAtShortRange(attackingEntity, target);
+        int range = isShortRangeAttackRun ? RangeType.RANGE_SHORT
+              : RangeType.rangeBracket(distance, weaponRanges, useExtremeRange, useLOSRange);
 
         // Additional checks for LOS range and some weapon types, TO 85
         if (range == RangeType.RANGE_LOS) {
@@ -1678,7 +1680,7 @@ public class Compute {
 
         // Infantry with infantry weapons (rifles, etc., i.e. not field pieces)
         // and BattleArmor can fire at zero range, among other things
-        if ((distance == 0)
+        if ((distance == 0) && !isShortRangeAttackRun
               && (!isAttackerInfantry || !(isWeaponInfantry || isSwarmOrLegAttack || isAttackerBA))
               && !(attackingEntity.isAirborne())
               && !(attackingEntity.isBomber() && ((IBomber) attackingEntity).isVTOLBombing())
@@ -1717,6 +1719,12 @@ public class Compute {
         int c3range = RangeType.rangeBracketC3(c3dist, distance, weaponRanges, useExtremeRange, false);
         // checking for ECM ranged member
         int c3ecmRange = RangeType.rangeBracketC3(c3ecmDist, distance, weaponRanges, useExtremeRange, false);
+
+        if (isShortRangeAttackRun) {
+            // C3 cannot improve this
+            c3range = range;
+            c3ecmRange = range;
+        }
 
         /*
          * Tac Ops Extreme Range Rule p. 85 if the weapons normal range is
@@ -1810,7 +1818,8 @@ public class Compute {
 
         // add minimum range modifier (only for ground-to-ground attacks)
         int minRange = weaponRanges[RangeType.RANGE_MINIMUM];
-        if ((minRange > 0) && (distance <= minRange) && Compute.isGroundToGround(attackingEntity, target)) {
+        if ((minRange > 0) && (distance <= minRange) && Compute.isGroundToGround(attackingEntity, target)
+              && !AirProxyRules.isOnAttackRun(attackingEntity)) {
             int minPenalty = (minRange - distance) + 1;
             mods.addModifier(minPenalty, "minimum range");
         }
@@ -1819,7 +1828,8 @@ public class Compute {
         // calculation
         // to figure out range, so overwrite whatever we have at this point
         if (isWeaponInfantry) {
-            int infantryDistance = CombinedArmsRules.toBaseRange(weapon, min(distance, c3dist));
+            int infantryDistance = isShortRangeAttackRun ? 1
+                  : CombinedArmsRules.toBaseRange(weapon, min(distance, c3dist));
             InfantryWeapon secondaryWeapon =
                   (attackingEntity instanceof ConvInfantry infantry) ? infantry.getSecondaryWeapon() : null;
             InfantryWeapon disposableWeapon =
@@ -2850,6 +2860,10 @@ public class Compute {
     public static ToHitData getSecondaryTargetMod(Game game, Entity attacker,
           Targetable target) {
 
+        if (AirProxyRules.ignoresSecondaryTargets(game, attacker, target)) {
+            return null;
+        }
+
         // large craft do not get secondary target mod
         // http://www.classicbattletech.com/forums/index.php/topic,37661.0.html
         if (attacker.getCrew().getCrewType().getMaxPrimaryTargets() < 0) {
@@ -2991,6 +3005,9 @@ public class Compute {
      * Modifier to attacks on the given target due to attacker movement. The target only matters for AirProxy units.
      */
     public static ToHitData getAttackerMovementModifier(Game game, Entity attacker, @Nullable Targetable target) {
+        if (AirProxyRules.isOnAttackRun(attacker) && (target != null)) {
+            return AirProxyRules.attackRunModifier(game, attacker, target);
+        }
         return AirProxyRules.isAirToGround(attacker, target)
               ? AirProxyRules.attackerMovementModifier()
               : getAttackerMovementModifier(game, attacker.getId());
@@ -4651,6 +4668,22 @@ public class Compute {
      */
     public static boolean inVisualRange(Game game, LosEffects los, Entity attackingEntity,
           Targetable target) {
+        return isWithinVisualRange(game, los, attackingEntity, target, 1);
+    }
+
+    /**
+     * Determines whether a unit is close enough to a target to identify it under the visual spotting rule. Does not
+     * check whether the line of sight is blocked.
+     */
+    static boolean inFullIdRange(Game game, LosEffects los, Entity observer, Entity target) {
+        return isWithinVisualRange(game, los, observer, target, VisualSpottingRules.fullIdFraction(observer, target));
+    }
+
+    /**
+     * @param rangeFraction the part of the visual range that the target must be within, 1 for all of it
+     */
+    private static boolean isWithinVisualRange(Game game, LosEffects los, Entity attackingEntity,
+          Targetable target, double rangeFraction) {
         if (AirProxyRules.isBlind(attackingEntity)) {
             return false;
         }
@@ -4695,7 +4728,14 @@ public class Compute {
         if (los == null) {
             los = LosEffects.calculateLOS(game, attackingEntity, target);
         }
-        int visualRange = getVisualRange(game, attackingEntity, los, teIlluminated);
+        int visualRange;
+        if (VisualSpottingRules.appliesTo(game, attackingEntity, target)) {
+            visualRange = VisualSpottingRules.getEffectiveVisualSpotRange(game, attackingEntity, (Entity) target,
+                  teIlluminated);
+            visualRange = reduceBySmoke(visualRange, los);
+        } else {
+            visualRange = getVisualRange(game, attackingEntity, los, teIlluminated);
+        }
 
         // Check for factors that only apply to an entity target
         Coords targetPos = target.getPosition();
@@ -4746,7 +4786,7 @@ public class Compute {
             }
         }
         // Undoes any negative visual ranges
-        visualRange = max(visualRange, 1);
+        visualRange = max((int) (visualRange * rangeFraction), 1);
         // Ground distance
         int distance = attackingPos.distance(targetPos);
         // Need to track difference in altitude, not just add altitude to the range
@@ -5289,11 +5329,11 @@ public class Compute {
         if (AirProxyRules.isBlind(ae)) {
             return 0;
         }
-        int visualRange = game.getPlanetaryConditions().getVisualRange(ae, targetIlluminated);
-        visualRange -= los.getLightSmoke();
-        visualRange -= 2 * los.getHeavySmoke();
-        visualRange = max(1, visualRange);
-        return visualRange;
+        return reduceBySmoke(game.getPlanetaryConditions().getVisualRange(ae, targetIlluminated), los);
+    }
+
+    private static int reduceBySmoke(int visualRange, LosEffects los) {
+        return max(1, visualRange - los.getLightSmoke() - (2 * los.getHeavySmoke()));
     }
 
     /**
@@ -5381,6 +5421,14 @@ public class Compute {
 
         int maxSensorRange = bracket * range;
         int minSensorRange = max((bracket - 1) * range, 0);
+        boolean isSeismic = (ae.getActiveSensor().type() == Sensor.TYPE_MEK_SEISMIC)
+              || (ae.getActiveSensor().type() == Sensor.TYPE_VEE_SEISMIC);
+        if (isSeismic && VisualSpottingRules.appliesTo(game, ae, target)) {
+            // How the target moved decides the full range, of which each bracket covers a third
+            int seismicRange = VisualSpottingRules.seismicRange(game, (Entity) target);
+            maxSensorRange = (seismicRange * bracket) / 3;
+            minSensorRange = max((seismicRange * (bracket - 1)) / 3, 0);
+        }
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_INCLUSIVE_SENSOR_RANGE)) {
             minSensorRange = 0;
         }
@@ -5450,6 +5498,11 @@ public class Compute {
         }
         boolean hasLos = los.canSee();
         boolean visual = hasLos && Compute.inVisualRange(game, los, ae, target);
+        if (!visual && VisualSpottingRules.appliesTo(game, ae, target)) {
+            // C3 networks, TAG and NARC can show a target that the unit does not see itself
+            visual = VisualSpottingRules.identify(game, ae, (Entity) target, los)
+                  != VisualSpottingRules.Identification.NONE;
+        }
         boolean viaSensors = useSensors && Compute.inSensorRange(game, los, ae, target, allECMInfo);
         boolean isVisible = visual || viaSensors;
         LOGGER.debug("canSee: {} -> {} | useSensors={} hasLOS={} visual={} viaSensors={} result={}",

@@ -259,6 +259,7 @@ final class GameOptionsPresentation {
               OptionsConstants.ADVANCED_TAC_OPS_BAP,
               OptionsConstants.ADVANCED_TAC_OPS_SCANNING,
               OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE,
+              OptionsConstants.ADVANCED_HOUSE_VISUAL_SPOTTING,
               OptionsConstants.ADVANCED_INCLUSIVE_SENSOR_RANGE,
               OptionsConstants.ADVANCED_SENSORS_DETECT_ALL,
               OptionsConstants.ADVANCED_MAG_SCAN_NO_HILLS,

@@ -48,12 +48,14 @@ import megamek.client.bot.princess.geometry.CoordFacingCombo;
 import megamek.client.bot.princess.geometry.HexLine;
 import megamek.common.Hex;
 import megamek.common.LosEffects;
+import megamek.common.Player;
 import megamek.common.analysis.DamageProfile;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
 import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.equipment.MiscMounted;
 import megamek.common.equipment.MiscType;
 import megamek.common.equipment.WeaponMounted;
@@ -120,6 +122,18 @@ public class BasicPathRanker extends PathRanker {
     // ranged damage estimate until they are adjacent - gets a reward for advancing that grows as it nears
     // contact. CLOSE_RANGE_BAND is how far out (hexes) the pull begins; CLOSE_RANGE_INCENTIVE_WEIGHT scales its
     // magnitude against the other rank terms.
+    /** The share of an enemy's damage that is expected to hit when its weapons and pilot are not known. */
+    private static final double UNIDENTIFIED_ENEMY_HIT_CHANCE = 0.5;
+
+    /** The utility of moving a scout to where it identifies an enemy that is only a contact or a sensor return. */
+    static final double SCOUTING_BONUS = 15.0;
+    /** The share of the scouting bonus for getting close, but not close enough to identify the enemy. */
+    private static final double SCOUTING_APPROACH_SHARE = 0.5;
+    /** The distance in hexes over which the bonus for getting closer fades out. */
+    private static final double SCOUTING_APPROACH_BAND = 30.0;
+    /** Units with at least this running MP scout even without an active probe or a Recon Camera. */
+    private static final int SCOUT_RUN_MP = 9;
+
     private static final double CLOSE_RANGE_BAND = 12.0;
     private static final double CLOSE_RANGE_INCENTIVE_WEIGHT = 1.0;
 
@@ -256,6 +270,10 @@ public class BasicPathRanker extends PathRanker {
      * @return Max damage at range.
      */
     double getMaxDamageAtRange(Entity shooter, int range, boolean useExtremeRange, boolean useLOSRange) {
+        Player viewer = getOwner().getLocalPlayer();
+        if (EnemyEstimates.isUnidentified(shooter, viewer)) {
+            return EnemyEstimates.unidentifiedDamageAtRange(shooter, range, viewer);
+        }
         // It's a static class with a static method. Call directly, no need to pass.
         return FireControl.getMaxDamageAtRange(shooter, range, useExtremeRange, useLOSRange);
     }
@@ -357,7 +375,8 @@ public class BasicPathRanker extends PathRanker {
 
         // It is especially embarrassing if the enemy can move behind or flank me and then kick me
         if (canFlankAndKick(enemy, behind, leftFlank, rightFlank, myFacing)) {
-            returnResponse.addToEstimatedEnemyDamage(Math.ceil(enemy.getWeight() / 5.0) * damageDiscount);
+            returnResponse.addToEstimatedEnemyDamage(
+                  Math.ceil(EnemyEstimates.weight(enemy, getOwner().getLocalPlayer()) / 5.0) * damageDiscount);
         }
 
         return returnResponse;
@@ -586,6 +605,10 @@ public class BasicPathRanker extends PathRanker {
             return 0;
         }
 
+        if (EnemyEstimates.isUnidentified(enemy, getOwner().getLocalPlayer())) {
+            return getMaxDamageAtRange(enemy, distance, false, false) * UNIDENTIFIED_ENEMY_HIT_CHANCE;
+        }
+
         Targetable actualTarget = path.getEntity();
 
         // if the target is infantry protected by a building, we have to fire at the
@@ -622,6 +645,10 @@ public class BasicPathRanker extends PathRanker {
     double calculateEnemyPhysicalThreat(Entity enemy, MovePath path, Game game) {
         if (!(enemy instanceof Mek)) {
             return 0.0;
+        }
+        if (EnemyEstimates.isUnidentified(enemy, getOwner().getLocalPlayer())) {
+            // A kick deals a fifth of the unit's weight
+            return (EnemyEstimates.weight(enemy, getOwner().getLocalPlayer()) / 5.0) * UNIDENTIFIED_ENEMY_HIT_CHANCE;
         }
 
         double kickThreat = physicalThreatValue(enemy, path, PhysicalAttackType.RIGHT_KICK, null, game);
@@ -1236,7 +1263,7 @@ public class BasicPathRanker extends PathRanker {
      */
     private double cachedBattleValue(Entity entity) {
         return rankingPassBattleValueCache.computeIfAbsent(entity.getId(),
-              entityId -> Math.max(1.0, entity.calculateBattleValue()));
+              entityId -> Math.max(1.0, EnemyEstimates.battleValue(entity, getOwner().getLocalPlayer())));
     }
 
     /**
@@ -1261,7 +1288,8 @@ public class BasicPathRanker extends PathRanker {
             if (!enemy.isDeployed() || enemy.isOffBoard() || (enemy.getPosition() == null)) {
                 continue;
             }
-            double value = ArtilleryTargetingControl.tagTargetValue(enemy, cachedBattleValue(enemy));
+            double value = ArtilleryTargetingControl.tagTargetValue(enemy, cachedBattleValue(enemy),
+                  getOwner().getLocalPlayer());
             if (value > bestValue) {
                 bestValue = value;
                 best = enemy;
@@ -1296,9 +1324,11 @@ public class BasicPathRanker extends PathRanker {
             boolean persistedValid = (persisted != null) && persisted.isDeployed() && !persisted.isOffBoard()
                   && (persisted.getPosition() != null) && persisted.isEnemyOf(spotter) && !persisted.isDestroyed();
             if (persistedValid
-                  && (ArtilleryTargetingControl.tagTargetValue(highestValue, cachedBattleValue(highestValue))
+                  && (ArtilleryTargetingControl.tagTargetValue(highestValue, cachedBattleValue(highestValue),
+                  getOwner().getLocalPlayer())
                   < (SPOTTER_PRIORITY_SWITCH_MARGIN
-                  * ArtilleryTargetingControl.tagTargetValue(persisted, cachedBattleValue(persisted))))) {
+                  * ArtilleryTargetingControl.tagTargetValue(persisted, cachedBattleValue(persisted),
+                  getOwner().getLocalPlayer())))) {
                 lastSpotterPriorityTarget.put(spotter.getId(), persisted.getId());
                 return new SpotterPriority(persisted, "PERSISTED");
             }
@@ -2143,6 +2173,9 @@ public class BasicPathRanker extends PathRanker {
               sprintFormula);
         scores.put("sprintExposurePenalty", sprintExposurePenalty);
 
+        double scoutingMod = withdrawing ? 0 : calculateScoutingMod(movingUnit, pathCopy, enemies, game);
+        scores.put("scoutingMod", scoutingMod);
+
         double offBoardMod = calculateOffBoardMod(pathCopy);
         // Atmospheric aerospace doctrine. Zero in the stock ranker, so Princess's total is unchanged.
         double aerospaceMod = calculateAerospaceMod(pathCopy, game, enemies);
@@ -2159,6 +2192,7 @@ public class BasicPathRanker extends PathRanker {
         utility -= sprintExposurePenalty;
         utility += positionHoldMod;
         utility += aerospaceMod;
+        utility += scoutingMod;
         utility -= utility * offBoardMod;
 
         formula.append("Calculation: {fall mod [")
@@ -2232,6 +2266,10 @@ public class BasicPathRanker extends PathRanker {
             formula.append(" + positionHoldMod [").append(LOG_DECIMAL.format(positionHoldMod)).append("]");
         }
 
+        if (scoutingMod != 0.0) {
+            formula.append(" + scoutingMod [").append(LOG_DECIMAL.format(scoutingMod)).append("]");
+        }
+
         logger.trace("{}", formula);
 
         scores.putAll(doctrineScores());
@@ -2240,6 +2278,52 @@ public class BasicPathRanker extends PathRanker {
         rankedPath.setExpectedDamage(damageEstimate.getMaximumDamageEstimate());
         rankedPath.getScores().putAll(scores);
         return rankedPath;
+    }
+
+    /**
+     * Rewards scouts for moving to where they can identify enemies that are not identified yet, under the visual
+     * spotting house rule. Scouts are units with an active probe or a Recon Camera and fast units. The unit gets the
+     * full bonus for one enemy that it would identify from the end of the path, or part of it for getting closer to one.
+     *
+     * @param movingUnit the unit to move
+     * @param path       the path to rate
+     * @param enemies    the known enemies
+     * @param game       the current game
+     *
+     * @return the bonus, 0 if the rule is not used or the unit is no scout
+     */
+    double calculateScoutingMod(Entity movingUnit, MovePath path, List<Entity> enemies, Game game) {
+        Player viewer = getOwner().getLocalPlayer();
+        Coords destination = path.getFinalCoords();
+        if (!VisualSpottingRules.isActive(game) || (destination == null) || !isScout(movingUnit)) {
+            return 0;
+        }
+        double best = 0;
+        for (Entity enemy : enemies) {
+            if (!EnemyEstimates.isUnidentified(enemy, viewer) || (enemy.getPosition() == null)
+                  || !VisualSpottingRules.appliesTo(game, movingUnit, enemy)
+                  || (enemy.getBoardId() != path.getFinalBoardId())) {
+                continue;
+            }
+            int distance = destination.distance(enemy.getPosition());
+            int identificationRange = VisualSpottingRules.getFullIdRange(game, movingUnit, enemy);
+            if (distance > identificationRange) {
+                double closeness = 1 - ((distance - identificationRange) / SCOUTING_APPROACH_BAND);
+                best = Math.max(best, SCOUTING_BONUS * SCOUTING_APPROACH_SHARE * closeness);
+            } else if (LosEffects.calculateLOS(game, movingUnit, enemy, destination, enemy.getPosition(),
+                  path.getFinalBoardId(), false).canSee()) {
+                return SCOUTING_BONUS;
+            } else {
+                best = Math.max(best, SCOUTING_BONUS * SCOUTING_APPROACH_SHARE);
+            }
+        }
+        return best;
+    }
+
+    private static boolean isScout(Entity unit) {
+        // The probe does not count while enemy ECM jams it
+        return unit.hasBAP() || unit.hasWorkingMisc(MiscType.F_RECON_CAMERA)
+              || (!unit.isAero() && (unit.getRunMP() >= SCOUT_RUN_MP));
     }
 
     /**
@@ -2594,6 +2678,11 @@ public class BasicPathRanker extends PathRanker {
                 if (f == unit) {
                     // Docstring says ignore self, so ignore self.
                     max_damage = 0;
+                } else if (EnemyEstimates.isUnidentified(e, getOwner().getLocalPlayer())) {
+                    if ((e.getPosition() != null) && (f.getPosition() != null)) {
+                        max_damage = Math.max(max_damage, UNIDENTIFIED_ENEMY_HIT_CHANCE
+                              * getMaxDamageAtRange(e, e.getPosition().distance(f.getPosition()), false, false));
+                    }
                 } else {
                     FiringPlanCalculationParameters guess = new Builder().buildGuess(e,
                           null,

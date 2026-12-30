@@ -50,6 +50,7 @@ import java.util.Objects;
 import jakarta.annotation.Nullable;
 import megamek.common.Hex;
 import megamek.common.HexTarget;
+import megamek.common.Player;
 import megamek.common.ToHitData;
 import megamek.common.actions.ArtilleryAttackAction;
 import megamek.common.actions.WeaponAttackAction;
@@ -276,16 +277,17 @@ public class WeaponFireInfo {
      * weighted by how likely the shot is to land there, times the chance to hit.
      */
     private void addVehicleKillProbability(Tank vehicle) {
+        Player viewer = owner.getLocalPlayer();
         boolean hasTurret = !vehicle.hasNoTurret();
         boolean hasDualTurret = hasTurret && !vehicle.hasNoDualTurret();
         for (int location = Tank.LOC_FRONT; location < vehicle.locations(); location++) {
             double locationOdds = ProbabilityCalculator.getVehicleHitProbability(getDamageDirection(), location,
                   hasTurret, hasDualTurret);
-            if ((locationOdds <= 0) || vehicle.isLocationBad(location)) {
+            if ((locationOdds <= 0) || EnemyEstimates.isLocationBad(vehicle, location, viewer)) {
                 continue;
             }
-            int armor = Math.max(0, vehicle.getArmor(location));
-            int internal = Math.max(0, vehicle.getInternal(location));
+            int armor = EnemyEstimates.armor(vehicle, location, false, viewer);
+            int internal = EnemyEstimates.internal(vehicle, location, viewer);
             // would a hit destroy it: the damage if it hits, with the chance to hit counted once, below
             if (getDamageOnHit() >= (armor + internal)) {
                 setKillProbability(getKillProbability() + (locationOdds * getProbabilityToHit()));
@@ -1198,13 +1200,16 @@ public class WeaponFireInfo {
 
         // A Mek with a torso-mounted cockpit can survive losing its head.
         double headlessOdds = 0.0;
+        Player viewer = owner.getLocalPlayer();
+        boolean hasTorsoCockpit = !EnemyEstimates.isUnidentified(targetMek, viewer)
+              && targetMek.hasTorsoMountedCockpit();
 
         // Loop through hit locations.
         // todo Targeting tripods.
         for (int i = 0; 7 >= i; i++) {
             int hitLocation = i;
 
-            while (targetMek.isLocationBad(hitLocation) &&
+            while (EnemyEstimates.isLocationBad(targetMek, hitLocation, viewer) &&
                   (Mek.LOC_CENTER_TORSO != hitLocation)) {
 
                 // Head shots don't travel inward if the head is removed. Instead, a new roll
@@ -1223,8 +1228,8 @@ public class WeaponFireInfo {
             hitLocationProbability += (hitLocationProbability * headlessOdds);
 
             // Get the armor and internals for this location.
-            final int targetArmor = Math.max(0, targetMek.getArmor(hitLocation, (3 == getDamageDirection())));
-            final int targetInternals = Math.max(0, targetMek.getInternal(hitLocation));
+            final int targetArmor = EnemyEstimates.armor(targetMek, hitLocation, (3 == getDamageDirection()), viewer);
+            final int targetInternals = EnemyEstimates.internal(targetMek, hitLocation, viewer);
 
             // If a hit could destroy the location outright... The damage if it hits, not the expected damage: the
             // chance to hit is multiplied in below, and counting it here as well made a sure kill on a hit look like
@@ -1233,7 +1238,7 @@ public class WeaponFireInfo {
                 setExpectedCriticals(getExpectedCriticals() + (hitLocationProbability * getProbabilityToHit()));
                 if (Mek.LOC_CENTER_TORSO == hitLocation) {
                     setKillProbability(getKillProbability() + (hitLocationProbability * getProbabilityToHit()));
-                } else if ((Mek.LOC_HEAD == hitLocation) && !targetMek.hasTorsoMountedCockpit()) {
+                } else if ((Mek.LOC_HEAD == hitLocation) && !hasTorsoCockpit) {
                     setKillProbability(getKillProbability() + (hitLocationProbability * getProbabilityToHit()));
                 }
 

@@ -826,6 +826,7 @@ public class Precognition implements Runnable {
             entity.setDetectedByEnemy(packet.getBooleanValue(3));
             entity.setWhoCanSee((Vector<Player>) packet.getObject(4));
             entity.setWhoCanDetect((Vector<Player>) packet.getObject(5));
+            entity.setVisualContactOf((Vector<Player>) packet.getObject(6));
             // this next call is only needed sometimes, but we'll just
             // call it every time
             getGame().processGameEvent(new GameEntityChangeEvent(this, entity));

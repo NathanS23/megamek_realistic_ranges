@@ -483,7 +483,9 @@ public class Princess extends BotClient {
      */
     public int getMaxWeaponRange(Entity entity, boolean airborneTarget) {
         return getFireControlState().getWeaponRanges(airborneTarget)
-              .computeIfAbsent(entity.getId(), ent -> ArtilleryReach.maxWeaponRange(entity, airborneTarget));
+              .computeIfAbsent(entity.getId(), ent -> EnemyEstimates.isUnidentified(entity, getLocalPlayer())
+                    ? EnemyEstimates.unidentifiedWeaponRange(entity)
+                    : ArtilleryReach.maxWeaponRange(entity, airborneTarget));
     }
 
     public void setFallBack(final boolean fallBack, final String reason) {
@@ -2591,6 +2593,11 @@ public class Princess extends BotClient {
         }
 
         if (!enableEnhancedTargeting) {
+            return false;
+        }
+
+        // Picking a weak location needs to know the target
+        if (EnemyEstimates.isUnidentified(target, getLocalPlayer())) {
             return false;
         }
 
@@ -5639,7 +5646,8 @@ public class Princess extends BotClient {
                   .stream()
                   .filter(Entity::isDeployed)
                   .collect(Collectors.toSet())) {
-                if (curEnemy.getPosition() != null && curEnemy.isVisibleToEnemy()) {
+                if (curEnemy.getPosition() != null
+                      && (curEnemy.isVisibleToEnemy() || curEnemy.isVisualContact(getLocalPlayer()))) {
 
                     if (curEnemy instanceof Infantry && !(curEnemy instanceof EjectedCrew)) {
                         enemyInfantry.add(curEnemy);
@@ -5837,6 +5845,7 @@ public class Princess extends BotClient {
         for (Team curTeam : getGame().getTeams()) {
             if (curTeam.getId() != princessTeamId) {
                 HeatMap newMap = new HeatMap(curTeam.getId());
+                newMap.setViewer(getLocalPlayer());
                 newMap.setMapTrimThreshold(0.5);
                 newMap.setActivityDecay(-200);
                 enemyHeatMaps.add(newMap);

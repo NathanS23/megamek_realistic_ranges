@@ -53,11 +53,13 @@ import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
 import megamek.common.board.CrossBoardAttackHelper;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.ArtilleryRange;
 import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.VirtualRealityPilotingPod;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.enums.ChargeLevel;
 import megamek.common.equipment.*;
 import megamek.common.game.Game;
@@ -147,6 +149,11 @@ class ComputeToHitIsImpossible {
 
         if (!game.onConnectedBoards(attacker, target)) {
             return Messages.getString("WeaponAttackAction.UnconnectedBoards");
+        }
+
+        String attackModeReason = AirProxyRules.attackModeForbids(game, attacker, target, weapon);
+        if (attackModeReason != null) {
+            return attackModeReason;
         }
 
         Entity entityTarget = target instanceof Entity ? (Entity) target : null;
@@ -566,8 +573,13 @@ class ComputeToHitIsImpossible {
               !attacker.isSpaceborne() &&
               !Compute.inVisualRange(game, attacker, target) &&
               !(Compute.inSensorRange(game, attacker, target, null)
-                    // Can shoot at something in sensor range if it has been spotted by another unit
-                    && (entityTarget != null) && entityTarget.hasSeenEntity(attacker.getOwner())) &&
+                    // Can shoot at something in sensor range if it has been spotted by another unit, or at a
+                    // penalty under the visual spotting rule
+                    && (entityTarget != null) && (entityTarget.hasSeenEntity(attacker.getOwner())
+                    || VisualSpottingRules.appliesTo(game, attacker, target))) &&
+              // Units marked by a TAG or NARC count as seen under the visual spotting rule
+              !(VisualSpottingRules.appliesTo(game, attacker, target)
+                    && Compute.canSee(game, attacker, target, false, null, null)) &&
               !isArtilleryIndirect &&
               !isIndirect &&
               !isBearingsOnlyMissile &&
@@ -1420,7 +1432,7 @@ class ComputeToHitIsImpossible {
                     return Messages.getString("WeaponAttackAction.BombTargetHexOnly");
                 }
                 // Can't target a hex that isn't on the flight path
-                if (!attacker.passedOver(target)) {
+                if (!attacker.passedOver(target) && !AirProxyRules.isBombRun(attacker, weaponType)) {
                     return Messages.getString("WeaponAttackAction.CantBombOffFlightPath");
                 }
                 // Dive Bombing can only be conducted if starting between altitude 5 and altitude 3

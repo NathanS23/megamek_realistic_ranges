@@ -37,6 +37,7 @@ import java.text.DecimalFormat;
 import java.text.NumberFormat;
 
 import megamek.client.bot.PhysicalOption;
+import megamek.common.Player;
 import megamek.common.TargetRollModifier;
 import megamek.common.ToHitData;
 import megamek.common.actions.ClubAttackAction;
@@ -319,9 +320,10 @@ public class PhysicalInfo {
               getDamageDirection(), Mek.LOC_HEAD) * getProbabilityToHit());
 
         // now guess how many critical hits will be done
+        Player viewer = owner.getLocalPlayer();
         for (int i = 0; i <= 7; i++) {
             int hitLoc = i;
-            while (targetMek.isLocationBad(hitLoc) && (hitLoc != Mek.LOC_CENTER_TORSO)
+            while (EnemyEstimates.isLocationBad(targetMek, hitLoc, viewer) && (hitLoc != Mek.LOC_CENTER_TORSO)
                   // Need to account for still-active 'Meks with destroyed
                   // heads so as not to spin into an endless loop.
                   && (hitLoc != Mek.LOC_HEAD)) {
@@ -334,14 +336,8 @@ public class PhysicalInfo {
             // relative elevation) rather than assuming the table from the attack type.
             double hitLocationProbability = ProbabilityCalculator.getHitProbability(getHitData().getHitTable(),
                   getDamageDirection(), hitLoc);
-            int targetArmor = targetMek.getArmor(hitLoc, (getDamageDirection() == 3));
-            int targetInternals = targetMek.getInternal(hitLoc);
-            if (targetArmor < 0) {
-                targetArmor = 0; // ignore NA or Destroyed cases
-            }
-            if (targetInternals < 0) {
-                targetInternals = 0;
-            }
+            int targetArmor = EnemyEstimates.armor(targetMek, hitLoc, (getDamageDirection() == 3), viewer);
+            int targetInternals = EnemyEstimates.internal(targetMek, hitLoc, viewer);
 
             // If the location could be destroyed outright...
             if (getExpectedDamageOnHit() > ((targetArmor + targetInternals))) {

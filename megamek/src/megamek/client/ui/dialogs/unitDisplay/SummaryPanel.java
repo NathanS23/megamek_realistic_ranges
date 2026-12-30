@@ -193,7 +193,7 @@ public class SummaryPanel extends PicMap {
         if (entity == null) {
             txt = padLeft("No Unit");
         } else if (EntityVisibilityUtils.onlyDetectedBySensors(localPlayer, entity)) {
-            txt = padLeft(Messages.getString("BoardView1.sensorReturn"));
+            txt = padLeft(UnitToolTip.getUnidentifiedName(entity, localPlayer));
         } else {
             String col;
             String row;

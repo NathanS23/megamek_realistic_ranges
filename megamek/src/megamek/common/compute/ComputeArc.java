@@ -40,6 +40,7 @@ import megamek.common.board.Coords;
 import megamek.common.board.CrossBoardAttackHelper;
 import megamek.common.enums.FacingArc;
 import megamek.common.equipment.HandheldWeapon;
+import megamek.common.equipment.WeaponMounted;
 import megamek.common.equipment.WeaponType;
 import megamek.common.game.Game;
 import megamek.common.units.Entity;
@@ -87,6 +88,12 @@ public class ComputeArc {
             } else {
                 tPos = targetEntity.getPriorPosition();
             }
+        }
+
+        // The aircraft behind an AirProxy flies over the hexes that it bombs
+        if (attacker.getEquipment(weaponId) instanceof WeaponMounted weapon
+              && AirProxyRules.isBombRun(attacker, weapon.getType())) {
+            return true;
         }
 
         // Allow dive-bombing VTOLs to attack the hex they are in, if they didn't select one for bombing while moving

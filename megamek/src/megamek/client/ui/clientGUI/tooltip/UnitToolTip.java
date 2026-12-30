@@ -67,6 +67,7 @@ import megamek.common.RangeType;
 import megamek.common.ReportMessages;
 import megamek.common.Team;
 import megamek.common.alphaStrike.AlphaStrikeElement;
+import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.compute.Compute;
 import megamek.common.enums.VariableRangeTargetingMode;
@@ -165,8 +166,7 @@ public final class UnitToolTip {
           boolean inGameValue, boolean showBV, boolean showSensors, boolean showSeenBy, boolean report) {
         // Tooltip info for a sensor blip
         if ((!report) && (EntityVisibilityUtils.onlyDetectedBySensors(localPlayer, entity))) {
-            String msgSenorReturn = Messages.getString("BoardView1.sensorReturn");
-            return new StringBuilder(msgSenorReturn);
+            return new StringBuilder(getUnidentifiedName(entity, localPlayer));
         }
 
         String result = "";
@@ -288,13 +288,42 @@ public final class UnitToolTip {
 
         // Tooltip info for a sensor blip
         if ((client != null) && EntityVisibilityUtils.onlyDetectedBySensors(client.getLocalPlayer(), entity)) {
-            return Messages.getString("BoardView1.sensorReturn");
+            return getUnidentifiedName(entity, client.getLocalPlayer());
         }
 
         String result = getDisplayNames(entity, (client != null) ? client.getGame() : null, true);
         result += "<BR>";
         result += UnitToolTip.getOneLineSummary(entity);
         return result;
+    }
+
+    /**
+     * @param entity a unit that the player has not identified
+     * @param player the player looking at the unit
+     *
+     * @return the text to show instead of the unit's name: its class if it is in sight, otherwise "sensor return"
+     */
+    public static String getUnidentifiedName(Entity entity, @Nullable Player player) {
+        if (!entity.isVisualContact(player)) {
+            return Messages.getString("BoardView1.sensorReturn");
+        }
+        String unitClass;
+        if (entity.isConventionalInfantry()) {
+            unitClass = "infantry";
+        } else if (entity instanceof BattleArmor) {
+            unitClass = "battleArmor";
+        } else if (entity.isAero()) {
+            unitClass = "aircraft";
+        } else if (entity instanceof VTOL) {
+            unitClass = "vtol";
+        } else if (entity instanceof Mek) {
+            unitClass = "mek";
+        } else if (entity instanceof Tank) {
+            unitClass = "vehicle";
+        } else {
+            unitClass = "unit";
+        }
+        return Messages.getString("BoardView1.visualContact." + unitClass);
     }
 
     private static String addPlayerColorBoarder(Entity entity, String entityTip) {

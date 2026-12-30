@@ -46,6 +46,7 @@ import megamek.client.ui.clientGUI.GUIPreferences;
 import megamek.client.ui.clientGUI.UnitOwnerColors;
 import megamek.client.ui.clientGUI.boardview.BoardView;
 import megamek.client.ui.clientGUI.boardview.LabelDisplayStyle;
+import megamek.client.ui.clientGUI.tooltip.UnitToolTip;
 import megamek.client.ui.util.StringDrawer;
 import megamek.client.ui.util.UIUtil;
 import megamek.common.Player;
@@ -161,7 +162,7 @@ public class EntitySprite extends Sprite {
         boolean multipleUnits = bv.game.getEntitiesVector(position, entity.getBoardId(), true).size() > 4;
 
         if (onlyDetectedBySensors()) {
-            return Messages.getString("BoardView1.sensorReturn");
+            return UnitToolTip.getUnidentifiedName(entity, bv.getLocalPlayer());
         } else if (multipleUnits) {
             if (GUIP.getUnitLabelStyle() == LabelDisplayStyle.ONLY_STATUS) {
                 return "";

@@ -68,7 +68,9 @@ import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
 import megamek.common.compute.ComputeECM;
 import megamek.common.compute.ComputeSideTable;
+import megamek.common.compute.VisualSpottingRules;
 import megamek.common.containers.PlayerIDAndList;
+import megamek.common.enums.AirAttackMode;
 import megamek.common.enums.BasementType;
 import megamek.common.enums.BuildingType;
 import megamek.common.enums.ChargeLevel;
@@ -387,6 +389,7 @@ public class TWGameManager extends AbstractGameManager {
         commands.add(new SkillModifierCommand(server, this));
         commands.add(new TargetModifierCommand(server, this));
         commands.add(new AirProxyCommand(server, this));
+        commands.add(new AirModeCommand(server, this));
         commands.add(new DisasterCommand(server, this));
         commands.add(new FirestarterCommand(server, this));
         commands.add(new ChangeTerrainCommand(server, this));
@@ -6534,6 +6537,40 @@ public class TWGameManager extends AbstractGameManager {
     }
 
     /**
+     * Lowers the AirProxy units whose attack runs cost altitude, and ends all attack runs.
+     */
+    void resolveAirAttackRuns() {
+        for (Entity entity : game.inGameTWEntities()) {
+            if (!AirProxyRules.isAirProxy(entity)
+                  || ((entity.getAirAttackMode() == AirAttackMode.NONE) && !entity.hasMadeAirAttack())) {
+                continue;
+            }
+            AirAttackMode mode = entity.getAirAttackMode();
+            int oldAltitude = entity.getLowAltitudeLevel();
+            int newElevation = AirProxyRules.elevationAfterAttack(entity);
+            boolean isLower = newElevation < entity.getElevation();
+            if (isLower) {
+                entity.setElevation(newElevation);
+                Report report = new Report(5367);
+                report.subject = entity.getId();
+                report.addDesc(entity);
+                report.add(mode.getDisplayName());
+                report.add(oldAltitude);
+                report.add(entity.getLowAltitudeLevel());
+                report.add(newElevation);
+                addReport(report);
+            }
+            entity.setAirAttackMode(AirAttackMode.NONE);
+            entity.setMadeAirAttack(false);
+            if (isLower) {
+                airProxyUpdate(entity);
+            } else {
+                entityUpdate(entity.getId());
+            }
+        }
+    }
+
+    /**
      * Compile report for Aerospace unit flying off the map at the end of the round, and finalize the unit's state.
      *
      * @param entity Unit leaving the map using Thrust MPs (must implement IAero)
@@ -6971,6 +7008,9 @@ public class TWGameManager extends AbstractGameManager {
                             ah.setStrafing(waa.isStrafing());
                             ah.setStrafingFirstShot(waa.isStrafingFirstShot());
                             game.addAttack(ah);
+                            if (m instanceof WeaponMounted weapon) {
+                                VisualSpottingRules.recordWeaponFire(game, ae, weapon);
+                            }
                         }
 
                     }
@@ -11257,6 +11297,7 @@ public class TWGameManager extends AbstractGameManager {
             }
             // Handle detection by sensors
             Vector<Player> detectedBy = whoCanDetect(entity, allECMInfo, losCache);
+            updateVisualContacts(entity, detectedBy, losCache);
             for (Player p : detectedBy) {
                 entity.addBeenDetectedBy(p);
             }
@@ -11626,6 +11667,8 @@ public class TWGameManager extends AbstractGameManager {
      * Called during the fire phase to resolve all (and only) weapon attacks
      */
     void resolveOnlyWeaponAttacks() {
+        // Units show that they fired only after all attacks are set up, so that the order of the attacks does not matter
+        List<Runnable> weaponFireRecords = new ArrayList<>();
         // loop through received attack actions, getting attack handlers
         for (Enumeration<EntityAction> i = game.getActions(); i.hasMoreElements(); ) {
             EntityAction ea = i.nextElement();
@@ -11646,9 +11689,16 @@ public class TWGameManager extends AbstractGameManager {
                     ah.setStrafing(waa.isStrafing());
                     ah.setStrafingFirstShot(waa.isStrafingFirstShot());
                     game.addAttack(ah);
+                    if (AirProxyRules.isAirProxy(ae) && !w.hasFlag(WeaponType.F_TAG)) {
+                        ae.setMadeAirAttack(true);
+                    }
+                    if (m instanceof WeaponMounted weapon) {
+                        weaponFireRecords.add(() -> VisualSpottingRules.recordWeaponFire(game, ae, weapon));
+                    }
                 }
             }
         }
+        weaponFireRecords.forEach(Runnable::run);
         // and clear the attacks Vector
         game.clearActions();
     }
@@ -25790,7 +25840,10 @@ public class TWGameManager extends AbstractGameManager {
                 los = LosEffects.calculateLOS(game, spotter, entity);
                 losCache.put(etp, los);
             }
-            if (Compute.canSee(game, spotter, entity, useSensors, los, allECMInfo)) {
+            boolean isSeen = (!useSensors && VisualSpottingRules.appliesTo(game, spotter, entity))
+                  ? VisualSpottingRules.identify(game, spotter, entity, los) == VisualSpottingRules.Identification.FULL
+                  : Compute.canSee(game, spotter, entity, useSensors, los, allECMInfo);
+            if (isSeen) {
                 if (!vCanSee.contains(spotter.getOwner())) {
                     vCanSee.addElement(spotter.getOwner());
                 }
@@ -25853,6 +25906,46 @@ public class TWGameManager extends AbstractGameManager {
         }
 
         return vCanDetect;
+    }
+
+    /**
+     * Finds the players who have a unit in sight under the visual spotting rule, whether they can identify it or not,
+     * and stores them in the unit. As such a unit is shown at least as an unknown contact, the players are also added
+     * to those who detect it.
+     *
+     * @param entity     the unit that may be in sight
+     * @param canDetect  the players who detect the unit, which this method adds to
+     * @param losCache   the lines of sight that are already known
+     */
+    private void updateVisualContacts(Entity entity, Vector<Player> canDetect,
+          Map<UnitTargetPair, LosEffects> losCache) {
+        Vector<Player> contactOf = new Vector<>();
+        if (VisualSpottingRules.isActive(game) && !entity.isHidden() && !entity.isOffBoard()) {
+            for (Entity spotter : game.getEntitiesVector()) {
+                if (!spotter.isActive() || spotter.isOffBoard() || !spotter.isEnemyOf(entity)
+                      || contactOf.contains(spotter.getOwner())
+                      || !VisualSpottingRules.appliesTo(game, spotter, entity)) {
+                    continue;
+                }
+                LosEffects los = losCache.computeIfAbsent(new UnitTargetPair(spotter, entity),
+                      pair -> LosEffects.calculateLOS(game, spotter, entity));
+                if (Compute.canSee(game, spotter, entity, false, los, null)) {
+                    contactOf.add(spotter.getOwner());
+                    if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_TEAM_VISION)) {
+                        addTeammates(contactOf, spotter.getOwner());
+                    }
+                }
+            }
+            for (Player player : contactOf) {
+                if (!canDetect.contains(player)) {
+                    canDetect.add(player);
+                }
+            }
+            if (!contactOf.isEmpty()) {
+                addObservers(canDetect);
+            }
+        }
+        entity.setVisualContactOf(contactOf);
     }
 
     /**
@@ -26198,6 +26291,7 @@ public class TWGameManager extends AbstractGameManager {
             }
             // Who can Detect this unit?
             Vector<Player> vCanDetect = whoCanDetect(e, allECMInfo, losCache);
+            updateVisualContacts(e, vCanDetect, losCache);
             for (Player p : vCanDetect) {
                 if (e.getOwner().isEnemyOf(p) && !p.isObserver()) {
                     e.setDetectedByEnemy(true);
@@ -28180,7 +28274,8 @@ public class TWGameManager extends AbstractGameManager {
               e.isVisibleToEnemy(),
               e.isDetectedByEnemy(),
               e.getWhoCanSee(),
-              e.getWhoCanDetect()));
+              e.getWhoCanDetect(),
+              e.getVisualContactOf()));
     }
 
     private Packet createSpecialHexDisplayPacket(int toPlayer, int boardId) {

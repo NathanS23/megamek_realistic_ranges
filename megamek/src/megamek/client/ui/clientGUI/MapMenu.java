@@ -62,6 +62,7 @@ import megamek.client.event.BoardViewEvent;
 import megamek.client.ui.Messages;
 import megamek.client.ui.clientGUI.boardview.BoardView;
 import megamek.client.ui.clientGUI.boardview.overlay.ToastLevel;
+import megamek.client.ui.clientGUI.tooltip.UnitToolTip;
 import megamek.client.ui.dialogs.BotCommands.BotMoveOrderDialog;
 import megamek.client.ui.dialogs.BotCommands.BotOrderFacingDialog;
 import megamek.client.ui.dialogs.BotCommands.BotOrdersMenuBuilder;
@@ -100,6 +101,7 @@ import megamek.common.options.OptionsConstants;
 import megamek.common.orders.OrderEligibility;
 import megamek.common.rolls.TargetRoll;
 import megamek.common.units.*;
+import megamek.common.units.EntityVisibilityUtils;
 import megamek.logging.MMLogger;
 
 /**
@@ -240,7 +242,11 @@ public class MapMenu extends JPopupMenu {
     }
 
     private JMenuItem targetMenuItem(Targetable t) {
-        JMenuItem item = new JMenuItem(Messages.getString("ClientGUI.targetMenuItem") + t.getDisplayName());
+        Player localPlayer = client.getLocalPlayer();
+        String targetName = ((t instanceof Entity entity)
+              && EntityVisibilityUtils.onlyDetectedBySensors(localPlayer, entity))
+              ? UnitToolTip.getUnidentifiedName(entity, localPlayer) : t.getDisplayName();
+        JMenuItem item = new JMenuItem(Messages.getString("ClientGUI.targetMenuItem") + targetName);
 
         String targetCode = getTargetCode(t);
 
@@ -1475,7 +1481,7 @@ public class MapMenu extends JPopupMenu {
         // Add menu item to target each entity in the coords
         for (Entity entity : client.getGame().getEntitiesVector(coords, board.getBoardId(), false)) {
             // Only add the unit if it's actually visible; with double-blind on, the game may have unseen units
-            if (!entity.isSensorReturn(localPlayer) && entity.hasSeenEntity(localPlayer) && !entity.isHidden()) {
+            if (entity.canBeTargetedBy(localPlayer) && !entity.isHidden()) {
                 menu.add(targetMenuItem(entity));
             }
         }
@@ -1810,8 +1816,7 @@ public class MapMenu extends JPopupMenu {
             // With double-blind on, the game may have unseen units
             if ((en.isEnemyOf(myEntity) || friendlyFire) &&
                   !en.equals(myEntity) &&
-                  !en.isSensorReturn(localPlayer) &&
-                  en.hasSeenEntity(localPlayer) &&
+                  en.canBeTargetedBy(localPlayer) &&
                   !en.isHidden()) {
                 list.add(en);
             }

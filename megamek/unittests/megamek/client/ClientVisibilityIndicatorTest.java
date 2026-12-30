@@ -80,7 +80,7 @@ class ClientVisibilityIndicatorTest {
     private Packet visibilityPacket(boolean everSeen, boolean visible, boolean detected,
           Vector<Player> whoCanSee, Vector<Player> whoCanDetect) {
         return new Packet(PacketCommand.ENTITY_VISIBILITY_INDICATOR,
-              entity.getId(), everSeen, visible, detected, whoCanSee, whoCanDetect);
+              entity.getId(), everSeen, visible, detected, whoCanSee, whoCanDetect, new Vector<Player>());
     }
 
     @Test

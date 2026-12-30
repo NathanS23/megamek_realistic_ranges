@@ -43,6 +43,7 @@ import java.util.OptionalInt;
 import java.util.stream.Collectors;
 
 import jakarta.annotation.Nullable;
+import megamek.common.Player;
 import megamek.common.board.Coords;
 import megamek.common.game.Game;
 import megamek.common.moves.MovePath;
@@ -95,11 +96,21 @@ public class HeatMap {
     // Tracking friendly units does not require checking visibility or detection
     private boolean isFriendlyTeam;
 
+    // The bot's player; a unit the player has not identified gets an estimated weight
+    private Player viewer;
+
     /**
      * Constructor. Initializes trackers to empty but usable states.
      */
     public HeatMap(int newTeamID) {
         initialize(newTeamID);
+    }
+
+    /**
+     * @param newViewer the player that this heat map is for, or {@code null} to always use the real values of units
+     */
+    void setViewer(@Nullable Player newViewer) {
+        viewer = newViewer;
     }
 
     /**
@@ -617,7 +628,8 @@ public class HeatMap {
      */
     private int getTeamWeightAdjustment(Entity tracked) {
 
-        int bvWeight = tracked.getBvCalculator().retrieveBV();
+        int bvWeight = EnemyEstimates.isUnidentified(tracked, viewer)
+              ? EnemyEstimates.battleValue(tracked, viewer) : tracked.getBvCalculator().retrieveBV();
         if (bvWeight == -1) {
             bvWeight = tracked.getInitialBV();
         }

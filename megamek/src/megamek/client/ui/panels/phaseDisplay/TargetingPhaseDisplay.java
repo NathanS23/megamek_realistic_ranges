@@ -1197,13 +1197,8 @@ public class TargetingPhaseDisplay extends AttackPhaseDisplay implements ListSel
         final Player localPlayer = clientgui.getClient().getLocalPlayer();
         while (choices.hasNext()) {
             Entity targetedEntity = choices.next();
-            boolean isSensorReturn = false;
-            boolean isVisible = true;
-            if (targetedEntity != null) {
-                isSensorReturn = targetedEntity.isSensorReturn(localPlayer);
-                isVisible = targetedEntity.hasSeenEntity(localPlayer);
-            }
-            if (!currentEntity().equals(targetedEntity) && !isSensorReturn && isVisible) {
+            boolean canBeTargeted = (targetedEntity == null) || targetedEntity.canBeTargetedBy(localPlayer);
+            if (!currentEntity().equals(targetedEntity) && canBeTargeted) {
                 targets.add(targetedEntity);
             }
         }

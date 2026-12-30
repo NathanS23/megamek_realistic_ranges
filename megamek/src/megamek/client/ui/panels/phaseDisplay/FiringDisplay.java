@@ -3014,11 +3014,9 @@ public class FiringDisplay extends AttackPhaseDisplay implements ListSelectionLi
         List<Targetable> targets = new ArrayList<>();
         final Player localPlayer = clientgui.getClient().getLocalPlayer();
         for (Entity possibleTarget : choices) {
-            boolean isSensorReturn = possibleTarget.isSensorReturn(localPlayer);
-            boolean isVisible = possibleTarget.hasSeenEntity(localPlayer);
             boolean isHidden = possibleTarget.isHidden();
 
-            if (!currentEntity().equals(possibleTarget) && !isSensorReturn && isVisible && !isHidden) {
+            if (!currentEntity().equals(possibleTarget) && possibleTarget.canBeTargetedBy(localPlayer) && !isHidden) {
                 targets.add(possibleTarget);
             }
         }

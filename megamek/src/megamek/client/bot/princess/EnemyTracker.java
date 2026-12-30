@@ -44,6 +44,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import jakarta.annotation.Nonnull;
+import megamek.common.Player;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.board.Coords;
@@ -175,9 +176,13 @@ public class EnemyTracker {
             EnemyProfile profile = enemyProfiles.computeIfAbsent(enemy.getId(),
                   id -> new EnemyProfile(enemy));
 
-            var averageDamagePotential = Stream.of(
-                        FireControl.getMaxDamageAtRange(enemy, getOwner().getMaxWeaponRange(enemy), false, false),
-                        FireControl.getMaxDamageAtRange(enemy, 1, false, false))
+            Player viewer = getOwner().getLocalPlayer();
+            boolean isUnidentified = EnemyEstimates.isUnidentified(enemy, viewer);
+            int maxRange = getOwner().getMaxWeaponRange(enemy);
+            var averageDamagePotential = Stream.of(maxRange, 1)
+                  .map(range -> isUnidentified
+                        ? EnemyEstimates.unidentifiedDamageAtRange(enemy, range, viewer)
+                        : FireControl.getMaxDamageAtRange(enemy, range, false, false))
                   .mapToDouble(d -> d)
                   .average()
                   .orElse(0.0);

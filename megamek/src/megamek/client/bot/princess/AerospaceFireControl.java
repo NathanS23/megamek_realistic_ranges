@@ -39,6 +39,7 @@ import java.util.Map;
 
 import jakarta.annotation.Nullable;
 import megamek.common.HexTarget;
+import megamek.common.Player;
 import megamek.common.TargetRollModifier;
 import megamek.common.ToHitData;
 import megamek.common.board.Coords;
@@ -246,7 +247,8 @@ public class AerospaceFireControl extends FireControl {
         // The nominal target anchors the auction's value math: the biggest thing under the line.
         Entity nominalTarget = bestVictims.getFirst();
         for (Entity victim : bestVictims) {
-            if (victim.calculateBattleValue() > nominalTarget.calculateBattleValue()) {
+            if (EnemyEstimates.battleValue(victim, owner.getLocalPlayer())
+                  > EnemyEstimates.battleValue(nominalTarget, owner.getLocalPlayer())) {
                 nominalTarget = victim;
             }
         }
@@ -363,8 +365,8 @@ public class AerospaceFireControl extends FireControl {
         int targetBattleValue = 0;
         boolean othersRemain = false;
         if (firingPlan.getTarget() instanceof Entity victim) {
-            targetHitPoints = victim.getTotalArmor() + victim.getTotalInternal();
-            targetBattleValue = victim.calculateBattleValue();
+            targetHitPoints = EnemyEstimates.hitPoints(victim, owner.getLocalPlayer());
+            targetBattleValue = EnemyEstimates.battleValue(victim, owner.getLocalPlayer());
             for (Entity enemy : enemies) {
                 if (enemy.getId() != victim.getId()) {
                     othersRemain = true;
@@ -377,8 +379,8 @@ public class AerospaceFireControl extends FireControl {
                   enemies);
             targetHitPoints = 0;
             for (Entity enemy : underFootprint) {
-                targetHitPoints += enemy.getTotalArmor() + enemy.getTotalInternal();
-                targetBattleValue += enemy.calculateBattleValue();
+                targetHitPoints += EnemyEstimates.hitPoints(enemy, owner.getLocalPlayer());
+                targetBattleValue += EnemyEstimates.battleValue(enemy, owner.getLocalPlayer());
             }
             othersRemain = enemies.size() > underFootprint.size();
         } else {
@@ -469,9 +471,11 @@ public class AerospaceFireControl extends FireControl {
     /** Sums effective hit points of every enemy inside any bomb's blast ring at the aim point. */
     static int footprintHitPoints(List<BombMounted> groundBombs, Coords aimPoint,
           List<Entity> enemies) {
+        Entity bomber = groundBombs.isEmpty() ? null : groundBombs.getFirst().getEntity();
+        Player viewer = (bomber == null) ? null : bomber.getOwner();
         int footprintHitPoints = 0;
         for (Entity enemy : enemiesUnderFootprint(groundBombs, aimPoint, enemies)) {
-            footprintHitPoints += enemy.getTotalArmor() + enemy.getTotalInternal();
+            footprintHitPoints += EnemyEstimates.hitPoints(enemy, viewer);
         }
         return footprintHitPoints;
     }
@@ -503,7 +507,7 @@ public class AerospaceFireControl extends FireControl {
         if (!(target instanceof Entity victim)) {
             return;
         }
-        rationPayloadToHitPoints(plan, victim.getTotalArmor() + victim.getTotalInternal());
+        rationPayloadToHitPoints(plan, EnemyEstimates.hitPoints(victim, owner.getLocalPlayer()));
     }
 
     private void rationPayloadToHitPoints(FiringPlan plan, int effectiveHitPoints) {

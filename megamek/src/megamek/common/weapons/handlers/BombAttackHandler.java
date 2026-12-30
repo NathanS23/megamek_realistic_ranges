@@ -49,6 +49,7 @@ import megamek.common.TagInfo;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.board.Coords;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.scatter.Scatter;
 import megamek.common.compute.scatter.ScatterMethod;
@@ -169,8 +170,11 @@ public class BombAttackHandler extends WeaponHandler {
                     if (target.getId() == ti.target.getId()
                           || ((ti.targetType != Targetable.TYPE_HEX_TAG)
                           && target.getPosition().equals(ti.target.getPosition()))) {
-                        typeModifiedToHit.addModifier(-2,
-                              "laser-guided bomb against tagged target");
+                        // An AirProxy already has this modifier, for all types of bombs
+                        if (!AirProxyRules.isBombRun(entity, weaponType)) {
+                            typeModifiedToHit.addModifier(-2,
+                                  "laser-guided bomb against tagged target");
+                        }
                         laserGuided = true;
                         break;
                     }
@@ -275,7 +279,9 @@ public class BombAttackHandler extends WeaponHandler {
                     int scatterReduction = attackingEntity.hasAbility(OptionsConstants.GUNNERY_GOLDEN_GOOSE)
                           ? Scatter.SPA_SCATTER_REDUCTION : 0;
                     ScatterMethod scatterMethod = ScatterMethod.forGame(game);
-                    if (weaponType.hasFlag(WeaponType.F_ALT_BOMB)) {
+                    if (AirProxyRules.isBombRun(attackingEntity, weaponType)) {
+                        drop = AirProxyRules.scatterBomb(attackingEntity, coords, scatterReduction);
+                    } else if (weaponType.hasFlag(WeaponType.F_ALT_BOMB)) {
                         // Need to determine location in flight path
                         int idx = 0;
                         for (; idx < attackingEntity.getPassedThrough().size(); idx++) {

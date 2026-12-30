@@ -203,7 +203,7 @@ public class MoraleUtil {
             // to the friendly BV total
             // so long as it's not broken and still on the board.
             if (entity.getOwner().isEnemyOf(player)) {
-                enemyBv += entity.calculateBattleValue();
+                enemyBv += EnemyEstimates.battleValue(entity, player);
             } else if (!BROKEN_UNITS.contains(entity.getId())) {
                 friendlyBv += entity.calculateBattleValue();
             }
