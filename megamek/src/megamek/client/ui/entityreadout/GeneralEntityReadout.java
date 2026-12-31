@@ -185,6 +185,7 @@ class GeneralEntityReadout implements EntityReadout {
         if (!weapons.isEmpty()) {
             result.add(new PlainLine());
             result.addAll(weapons);
+            result.addAll(ReadoutUtils.getLongerRanges(entity));
         }
 
         if (showAmmoBlock(showDetail)) {

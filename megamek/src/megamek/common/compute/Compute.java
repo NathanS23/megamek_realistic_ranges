@@ -1824,6 +1824,8 @@ public class Compute {
             mods.addModifier(minPenalty, "minimum range");
         }
 
+        mods.setAtLongRange((range == RangeType.RANGE_LONG) || (range == RangeType.RANGE_EXTREME));
+
         // if this is an infantry weapon then we use a whole different
         // calculation
         // to figure out range, so overwrite whatever we have at this point
@@ -2860,7 +2862,8 @@ public class Compute {
     public static ToHitData getSecondaryTargetMod(Game game, Entity attacker,
           Targetable target) {
 
-        if (AirProxyRules.ignoresSecondaryTargets(game, attacker, target)) {
+        // Shots that go astray were not aimed at this target, so it is not a secondary target
+        if (attacker.isResolvingStrayShots() || AirProxyRules.ignoresSecondaryTargets(game, attacker, target)) {
             return null;
         }
 
@@ -3405,6 +3408,16 @@ public class Compute {
     /**
      * Modifier to attacks due to target terrain TODO:um....should VTOLs get modifiers for smoke, etc.
      */
+    /** @return {@code true} if the unit is in woods or jungle that are high enough to make it harder to hit */
+    public static boolean isProtectedByWoods(Game game, @Nullable Entity target) {
+        Hex hex = (target == null) ? null : game.getHexOf(target);
+        return (hex != null)
+              && (hex.containsTerrain(Terrains.WOODS) || hex.containsTerrain(Terrains.JUNGLE))
+              && !target.isAirborne()
+              && (target.relHeight() + 1 <= hex.terrainLevel(Terrains.FOLIAGE_ELEV))
+              && !game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_WOODS_COVER);
+    }
+
     public static ToHitData getTargetTerrainModifier(Game game, Targetable target) {
         return Compute.getTargetTerrainModifier(game, target, 0);
     }

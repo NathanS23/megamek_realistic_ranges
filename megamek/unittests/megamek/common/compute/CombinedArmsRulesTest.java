@@ -43,13 +43,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.Vector;
 
 import megamek.common.GameBoardTestCase;
+import megamek.common.Hex;
 import megamek.common.HitData;
 import megamek.common.Player;
 import megamek.common.Report;
@@ -90,7 +90,6 @@ import megamek.common.weapons.handlers.AttackHandler;
 import megamek.common.weapons.handlers.FlamerHandler;
 import megamek.common.weapons.handlers.MGHandler;
 import megamek.common.weapons.handlers.WeaponHandler;
-import megamek.common.weapons.handlers.lrm.LRMHandler;
 import megamek.common.weapons.infantry.InfantryWeapon;
 import megamek.common.weapons.mgs.MGWeapon;
 import megamek.common.weapons.mortars.MekMortarWeapon;
@@ -109,7 +108,6 @@ import org.mockito.Mockito;
 /** Tests the combined arms house rules, each with its game option on and off. */
 class CombinedArmsRulesTest extends GameBoardTestCase {
 
-    private static final int REPORT_STRAY_MISSILES = 3427;
     private static final int REPORT_SPILLOVER = 6107;
     private static final Coords ATTACKER_HEX = new Coords(3, 9);
     private static final Coords TARGET_HEX = new Coords(3, 6);
@@ -228,6 +226,85 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
     private static int[] rangeModifiers(Entity entity) {
         return new int[] { entity.getShortRangeModifier(), entity.getMediumRangeModifier(),
                            entity.getLongRangeModifier(), entity.getExtremeRangeModifier() };
+    }
+
+    private static void giveAbility(Entity entity, String ability, Object value) {
+        entity.getCrew().getOptions().getOption(ability).setValue(value);
+    }
+
+    @Test
+    void sniperOnlyLowersExtremeRangeWithFlatModifiers() {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 5);
+        giveAbility(mek, OptionsConstants.GUNNERY_SNIPER, true);
+        giveAbility(fighter, OptionsConstants.GUNNERY_SNIPER, true);
+        assertArrayEquals(new int[] { 0, 1, 2, 3 }, rangeModifiers(mek), "official rule");
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+
+        assertArrayEquals(new int[] { 0, 1, 2, 2 }, rangeModifiers(mek));
+        assertArrayEquals(new int[] { 0, 2, 4, 4 }, rangeModifiers(fighter), "airborne units keep +0/+2/+4/+6");
+    }
+
+    @Test
+    void rangeMasterSwapsFlatModifiersButNotForExtremeRange() {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        giveAbility(mek, OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_EXTREME);
+        assertArrayEquals(new int[] { 6, 2, 4, 0 }, rangeModifiers(mek), "official rule");
+        assertTrue(CombinedArmsRules.allowsExtremeRangeMaster(game.getOptions()));
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+
+        assertFalse(CombinedArmsRules.allowsExtremeRangeMaster(game.getOptions()));
+        assertArrayEquals(new int[] { 0, 1, 2, 4 }, rangeModifiers(mek), "no effect");
+        giveAbility(mek, OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_MEDIUM);
+        assertArrayEquals(new int[] { 1, 0, 2, 4 }, rangeModifiers(mek));
+        giveAbility(mek, OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_LONG);
+        assertArrayEquals(new int[] { 2, 1, 0, 4 }, rangeModifiers(mek));
+        giveAbility(mek, OptionsConstants.GUNNERY_SNIPER, true);
+        assertArrayEquals(new int[] { 2, 1, 0, 2 }, rangeModifiers(mek), "together with Sniper");
+    }
+
+    /** @return how much Sniper changes the to-hit number of a large laser (range 5/10/15/20) */
+    private int sniperEffect(int distance, String targetTerrain, String terrainInFront) throws Exception {
+        Coords targetHex = new Coords(3, 25 - distance);
+        Coords hexInFront = new Coords(3, 26 - distance);
+        game.getBoard().setHex(targetHex, new Hex(0, targetTerrain, ""));
+        game.getBoard().setHex(hexInFront, new Hex(0, terrainInFront, ""));
+        BipedMek attacker = mek(0, new Coords(3, 25));
+        WeaponMounted laser = addWeapon(attacker, "ISLargeLaser", null, Mek.LOC_CENTER_TORSO);
+        BipedMek target = mek(1, targetHex);
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), target.getId(),
+              attacker.getEquipmentNum(laser));
+        int standard = attack.toHit(game).getValue();
+        assertTrue(standard < ToHitData.AUTOMATIC_FAIL, attack.toHit(game).getDesc());
+        giveAbility(attacker, OptionsConstants.GUNNERY_SNIPER, true);
+        int result = attack.toHit(game).getValue() - standard;
+        game.removeEntity(attacker.getId(), 0);
+        game.removeEntity(target.getId(), 0);
+        // The tests share the board
+        game.getBoard().setHex(targetHex, new Hex());
+        game.getBoard().setHex(hexInFront, new Hex());
+        return result;
+    }
+
+    @Test
+    void sniperHelpsAgainstWoodsAndCoverAtLongAndExtremeRange() throws Exception {
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE);
+        String lightWoods = "woods:1;foliage_elev:2";
+        String heavyWoods = "woods:2;foliage_elev:2";
+        String wall = "building:4:0;bldg_elev:1;bldg_cf:90";
+
+        assertEquals(0, sniperEffect(5, lightWoods, ""), "short");
+        assertEquals(0, sniperEffect(9, heavyWoods, ""), "medium");
+        assertEquals(0, sniperEffect(13, "", ""), "long, in the open");
+        assertEquals(-1, sniperEffect(13, lightWoods, ""), "long, light woods");
+        assertEquals(-1, sniperEffect(13, heavyWoods, ""), "long, heavy woods");
+        assertEquals(-1, sniperEffect(13, "", lightWoods), "long, behind woods");
+        assertEquals(-1, sniperEffect(13, "", wall), "long, partial cover");
+        assertEquals(-1, sniperEffect(13, lightWoods, wall), "only once");
+        assertEquals(-2, sniperEffect(18, "", ""), "extreme, in the open");
+        assertEquals(-3, sniperEffect(18, lightWoods, ""), "extreme, light woods");
     }
 
     @Test
@@ -1168,121 +1245,6 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
 
     // endregion
 
-    // region Stray missiles
-
-    private static int damageTaken(BipedMek mek) {
-        return mek.getTotalOArmor() - mek.getTotalArmor();
-    }
-
-    private Vector<Report> fireLrm(BipedMek attacker, WeaponMounted lrm, Entity target, int toHit) throws Exception {
-        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), target.getId(),
-              attacker.getEquipmentNum(lrm));
-        LRMHandler handler = new LRMHandler(new ToHitData(toHit, "test"), attack, game, gameManager);
-        Vector<Report> reports = new Vector<>();
-        handler.handle(GamePhase.FIRING, reports);
-        return reports;
-    }
-
-    @Test
-    void missedMissilesAttackTheOtherUnitsInTheHex() throws Exception {
-        BipedMek attacker = mek(0, ATTACKER_HEX);
-        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
-        BipedMek target = mek(1, TARGET_HEX);
-        BipedMek bystander = mek(1, TARGET_HEX);
-        BipedMek elsewhere = mek(1, TARGET_HEX.translated(0));
-
-        assertEquals(0, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES), "option is off");
-
-        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
-        attacker.heatBuildup = 0;
-        int shotsBefore = lrm.getLinked().getBaseShotsLeft();
-
-        assertEquals(1, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES));
-        assertEquals(shotsBefore - 1, lrm.getLinked().getBaseShotsLeft(), "stray missiles use no extra ammo");
-        assertEquals(6, attacker.heatBuildup, "stray missiles cause no extra heat");
-        assertTrue(lrm.isUsedThisRound());
-
-        for (int i = 0; (i < 200) && (damageTaken(bystander) == 0); i++) {
-            lrm.getLinked().setShotsLeft(6);
-            fireLrm(attacker, lrm, target, 13);
-        }
-        assertTrue(damageTaken(bystander) > 0, "stray missiles can hit the other unit");
-        assertTrue(damageTaken(bystander) <= 20, "no more missiles hit than were fired");
-        assertEquals(0, damageTaken(target));
-        assertEquals(0, damageTaken(elsewhere));
-    }
-
-    @Test
-    void strayMissilesAttackEachOtherUnitOnceInRandomOrder() throws Exception {
-        BipedMek attacker = mek(0, ATTACKER_HEX);
-        // Every stray attack misses, so the missiles are never used up
-        attacker.getCrew().setGunnery(13, 0);
-        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
-        BipedMek target = mek(1, TARGET_HEX);
-        Set<Integer> bystanders = Set.of(mek(1, TARGET_HEX).getId(), mek(1, TARGET_HEX).getId(),
-              mek(1, TARGET_HEX).getId());
-        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
-
-        Set<Integer> firstTargets = new HashSet<>();
-        for (int i = 0; i < 100; i++) {
-            lrm.getLinked().setShotsLeft(6);
-            Vector<Report> reports = fireLrm(attacker, lrm, target, 13);
-            assertEquals(3, countReports(reports, REPORT_STRAY_MISSILES));
-            List<Integer> attacked = new ArrayList<>();
-            boolean isStray = false;
-            for (Report report : reports) {
-                isStray |= report.messageId == REPORT_STRAY_MISSILES;
-                for (int id : bystanders) {
-                    if (isStray && report.text().matches("(?s).*BipedMek " + id + "\\b.*")) {
-                        attacked.add(id);
-                    }
-                }
-            }
-            assertEquals(3, attacked.size(), "each unit is attacked once: " + attacked);
-            assertEquals(bystanders, new HashSet<>(attacked));
-            firstTargets.add(attacked.get(0));
-        }
-        assertEquals(bystanders, firstTargets, "any of the units can be attacked first");
-    }
-
-    @Test
-    void onlyMissilesThatMissedGoOnAfterAHit() throws Exception {
-        BipedMek attacker = mek(0, ATTACKER_HEX);
-        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
-        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
-
-        for (int i = 0; i < 30; i++) {
-            BipedMek target = mek(1, TARGET_HEX);
-            BipedMek bystander = mek(1, TARGET_HEX);
-            lrm.getLinked().setShotsLeft(6);
-
-            Vector<Report> reports = fireLrm(attacker, lrm, target, 2);
-
-            int hits = damageTaken(target);
-            assertTrue(hits > 0);
-            assertEquals((hits == 20) ? 0 : 1, countReports(reports, REPORT_STRAY_MISSILES));
-            assertTrue((hits + damageTaken(bystander)) <= 20, "no more missiles hit than were fired");
-            target.setPosition(null);
-            bystander.setPosition(null);
-        }
-    }
-
-    @Test
-    void strayMissilesSpareFriendsUnlessFriendlyFireIsOn() throws Exception {
-        BipedMek attacker = mek(0, ATTACKER_HEX);
-        WeaponMounted lrm = addWeapon(attacker, "ISLRM20", "IS Ammo LRM-20", Mek.LOC_CENTER_TORSO);
-        BipedMek target = mek(1, TARGET_HEX);
-        mek(0, TARGET_HEX);
-        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES);
-        game.getOptions().getOption(OptionsConstants.BASE_FRIENDLY_FIRE).setValue(false);
-        assertEquals(0, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES));
-
-        enable(OptionsConstants.BASE_FRIENDLY_FIRE);
-        assertEquals(1, countReports(fireLrm(attacker, lrm, target, 13), REPORT_STRAY_MISSILES));
-    }
-
-    // endregion
-
     // region Battle Value
 
     private double offensiveMultiplier(String weaponName) throws Exception {
@@ -1314,7 +1276,7 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
         int standardBV = tank.calculateBattleValue();
 
         enable(OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE,
-              OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_SHOTS,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER,
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE,
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING);

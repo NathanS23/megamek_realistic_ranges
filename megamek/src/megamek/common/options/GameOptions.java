@@ -212,7 +212,10 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE, false);
-        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_CLUSTER_HEX_SPILLOVER, true);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_SHOTS, true);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_CLUSTER_SPILLOVER_MODIFIER, 1);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_PRIMARY_MISS_MODIFIER, 0);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_LOS1, false);

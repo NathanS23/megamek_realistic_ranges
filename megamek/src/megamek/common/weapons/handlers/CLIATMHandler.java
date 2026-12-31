@@ -113,7 +113,7 @@ public class CLIATMHandler extends ATMHandler {
 
         if (target.isConventionalInfantry()) {
             toReturn = Compute.directBlowInfantryDamage(
-                  weaponType.getRackSize(), getInfantryDamageClassShift(),
+                  getRackSize(), getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, weaponEntity.getId(), calcDmgPerHitReport);
@@ -174,8 +174,7 @@ public class CLIATMHandler extends ATMHandler {
         // Normalize into clusters (for standard and HE)
         if (!ammoType.getMunitionType().contains(AmmoType.Munitions.M_EXTENDED_RANGE)) {
             // change to 5 damage clusters here, after AMS has been done
-            hits = nDamPerHit * hits;
-            nDamPerHit = 1;
+            hits = convertToDamagePoints(hits);
         }
 
         return hits;
@@ -205,15 +204,15 @@ public class CLIATMHandler extends ATMHandler {
                 bSalvo = true;
                 Report report = new Report(3325);
                 report.subject = subjectId;
-                report.add(weaponType.getRackSize() * ((BattleArmor) attackingEntity).getShootingStrength());
+                report.add(getRackSize() * getFiringTroopers());
                 report.add(sSalvoType);
                 report.add(toHit.getTableDesc());
                 vPhaseReport.add(report);
-                return ((BattleArmor) attackingEntity).getShootingStrength();
+                return getFiringTroopers();
             }
             Report report = new Report(3325);
             report.subject = subjectId;
-            report.add(weaponType.getRackSize());
+            report.add(getRackSize());
             report.add(sSalvoType);
             report.add(toHit.getTableDesc());
             vPhaseReport.add(report);
@@ -319,17 +318,17 @@ public class CLIATMHandler extends ATMHandler {
         if (allShotsHit()) {
             // We want buildings and large craft to be able to affect this number with AMS
             // treat as a Streak launcher (cluster roll 11) to make this happen
-            missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+            missilesHit = Compute.missilesHit(getRackSize(),
                   nMissilesModifier, weapon.isHotLoaded(), true,
                   isAdvancedAMS());
         } else {
             if (attackingEntity instanceof BattleArmor) {
-                missilesHit = Compute.missilesHit(weaponType.getRackSize()
-                            * ((BattleArmor) attackingEntity).getShootingStrength(),
+                missilesHit = Compute.missilesHit(getRackSize()
+                            * getFiringTroopers(),
                       nMissilesModifier, weapon.isHotLoaded(), false,
                       isAdvancedAMS());
             } else {
-                missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+                missilesHit = Compute.missilesHit(getRackSize(),
                       nMissilesModifier, weapon.isHotLoaded(), false,
                       isAdvancedAMS());
             }
@@ -373,8 +372,8 @@ public class CLIATMHandler extends ATMHandler {
      */
     private int infernoMissilesVersusInfantry() {
         int infernoMissiles = (attackingEntity instanceof BattleArmor battleArmor)
-              ? weaponType.getRackSize() * battleArmor.getShootingStrength()
-              : weaponType.getRackSize();
+              ? getRackSize() * getFiringTroopers()
+              : getRackSize();
         LOGGER.debug("[iATM IIW] {} inferno missile(s) vs conventional infantry {} (3 troopers each)",
               infernoMissiles, target.getDisplayName());
         return infernoMissiles;
@@ -433,6 +432,18 @@ public class CLIATMHandler extends ATMHandler {
               && (roll.getIntValue() >= toHit.getValue())) {
             super.addHeat();
         }
+    }
+
+    /** Every IIW missile counts against conventional infantry, like an inferno. */
+    @Override
+    protected boolean hitsInfantryInOneLump() {
+        return !ammo.getType().getMunitionType().contains(AmmoType.Munitions.M_IATM_IIW);
+    }
+
+    /** Like a Streak launcher, this does not fire if it gets no lock. */
+    @Override
+    protected int getShotsFired() {
+        return (bMissed && !isStrayAttack() && !streakInactive()) ? 0 : super.getShotsFired();
     }
 
     @Override
@@ -604,13 +615,15 @@ public class CLIATMHandler extends ATMHandler {
             // Do this stuff first, because some weapon's miss report reference
             // the
             // amount of shots fired and stuff.
-            addHeat();
+            if (!isStrayAttack()) {
+                addHeat();
+            }
 
             // Any necessary PSRs, jam checks, etc.
             // If this boolean is true, don't report
             // the miss later, as we already reported
             // it in doChecks
-            boolean missReported = doChecks(vPhaseReport);
+            boolean missReported = !isStrayAttack() && doChecks(vPhaseReport);
             if (missReported) {
                 bMissed = true;
             }
@@ -622,6 +635,7 @@ public class CLIATMHandler extends ATMHandler {
                 // necessary.
                 if (!handleSpecialMiss(entityTarget, bldgDamagedOnMiss,
                       bldg, vPhaseReport)) {
+                    resolveStrayShots(phase, vPhaseReport, true, 0);
                     return false;
                 }
             }
@@ -636,6 +650,7 @@ public class CLIATMHandler extends ATMHandler {
                 // light inferno missiles all at once, if not missed
                 vPhaseReport.addAll(gameManager.deliverInfernoMissiles(weaponEntity, target,
                       hits, weapon.getCalledShot().getCall()));
+                resolveStrayShots(phase, vPhaseReport, false, hits);
             }
             return false;
         } else if (ammoType.getMunitionType().contains(AmmoType.Munitions.M_IATM_IMP)) {
@@ -649,9 +664,9 @@ public class CLIATMHandler extends ATMHandler {
             final boolean bldgDamagedOnMiss = targetInBuilding
                   && !(target instanceof Infantry)
                   && attackingEntity.getPosition().distance(target.getPosition()) <= 1;
-            boolean bNemesisConfusable = isNemesisConfusable();
+            boolean bNemesisConfusable = isNemesisConfusable() && !isStrayAttack();
 
-            if (entityTarget != null) {
+            if ((entityTarget != null) && !isStrayAttack()) {
                 attackingEntity.setLastTarget(entityTarget.getId());
                 attackingEntity.setLastTargetDisplayName(entityTarget.getDisplayName());
             }
@@ -775,14 +790,14 @@ public class CLIATMHandler extends ATMHandler {
             // Do this stuff first, because some weapon's miss report reference
             // the
             // amount of shots fired and stuff.
-            if (!shotAtNemesisTarget) {
+            if (!shotAtNemesisTarget && !isStrayAttack()) {
                 addHeat();
             }
             // Any necessary PSRs, jam checks, etc.
             // If this boolean is true, don't report
             // the miss later, as we already reported
             // it in doChecks
-            boolean missReported = doChecks(vPhaseReport);
+            boolean missReported = !isStrayAttack() && doChecks(vPhaseReport);
 
             nDamPerHit = calcDamagePerHit();
 
@@ -799,6 +814,7 @@ public class CLIATMHandler extends ATMHandler {
                 // is necessary.
                 if (!handleSpecialMiss(entityTarget, bldgDamagedOnMiss,
                       bldg, vPhaseReport)) {
+                    resolveStrayShots(phase, vPhaseReport, true, 0);
                     return false;
                 }
             }
@@ -811,6 +827,7 @@ public class CLIATMHandler extends ATMHandler {
             if (!(target.isAirborne()) || countsWarheads) {
                 hits = calcHits(vPhaseReport);
             }
+            int shotsOnTarget = hits;
             int nCluster = calculateNumCluster();
 
             // Now I need to adjust this for attacks on aerospace because they use
@@ -979,6 +996,7 @@ public class CLIATMHandler extends ATMHandler {
                 }
             }
             Report.addNewline(vPhaseReport);
+            resolveStrayShots(phase, vPhaseReport, false, shotsOnTarget);
             return false;
         } else {
             return super.handle(phase, vPhaseReport);

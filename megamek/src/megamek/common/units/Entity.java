@@ -660,6 +660,9 @@ public abstract class Entity extends TurnOrdered
      */
     private boolean firedTsempThisTurn = false;
 
+    /** Set on the server while shots of this unit go on from this original target to other units (house rule) */
+    private transient @Nullable Targetable strayShotsOrigin = null;
+
     /**
      * Keeps track of whether this Entity has ever fired a TSEMP. This is used to avoid having to iterate over all
      * weapons looking for TSEMPs to reset at the start of every round.
@@ -12909,14 +12912,11 @@ public abstract class Entity extends TurnOrdered
         if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_LONG)) {
             mod = 4;
         }
-        if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_EXTREME)) {
+        if (isExtremeRangeMaster()) {
             mod = 6;
         }
         // Range Master swaps the modifiers of two brackets, so this follows the flattened values too
-        mod = CombinedArmsRules.rangeModifier(this, mod);
-        if (hasAbility(OptionsConstants.GUNNERY_SNIPER) && (mod > 0)) {
-            mod = mod / 2;
-        }
+        mod = CombinedArmsRules.sniperRangeModifier(this, CombinedArmsRules.rangeModifier(this, mod), false);
         if (hasQuirk(OptionsConstants.QUIRK_POS_IMP_TARG_S)) {
             mod--;
         }
@@ -12933,9 +12933,7 @@ public abstract class Entity extends TurnOrdered
         if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_MEDIUM)) {
             mod = 0;
         }
-        if (hasAbility(OptionsConstants.GUNNERY_SNIPER) && (mod > 0)) {
-            mod = mod / 2;
-        }
+        mod = CombinedArmsRules.sniperRangeModifier(this, mod, false);
         if (hasQuirk(OptionsConstants.QUIRK_POS_IMP_TARG_M)) {
             mod--;
         }
@@ -12950,9 +12948,7 @@ public abstract class Entity extends TurnOrdered
         if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_LONG)) {
             mod = 0;
         }
-        if (hasAbility(OptionsConstants.GUNNERY_SNIPER) && (mod > 0)) {
-            mod = mod / 2;
-        }
+        mod = CombinedArmsRules.sniperRangeModifier(this, mod, false);
         if (hasQuirk(OptionsConstants.QUIRK_POS_IMP_TARG_L)) {
             mod--;
         }
@@ -12988,13 +12984,15 @@ public abstract class Entity extends TurnOrdered
 
     public int getExtremeRangeModifier() {
         int mod = CombinedArmsRules.rangeModifier(this, 6);
-        if (hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_EXTREME)) {
+        if (isExtremeRangeMaster()) {
             mod = 0;
         }
-        if (hasAbility(OptionsConstants.GUNNERY_SNIPER) && (mod > 0)) {
-            mod = mod / 2;
-        }
-        return mod;
+        return CombinedArmsRules.sniperRangeModifier(this, mod, true);
+    }
+
+    private boolean isExtremeRangeMaster() {
+        return hasAbility(OptionsConstants.GUNNERY_RANGE_MASTER, Crew.RANGEMASTER_EXTREME)
+              && !CombinedArmsRules.usesFlatRangeAbilities(this);
     }
 
     public int getLOSRangeModifier() {
@@ -18018,6 +18016,19 @@ public abstract class Entity extends TurnOrdered
 
     public boolean isFiredTsempThisTurn() {
         return firedTsempThisTurn;
+    }
+
+    public boolean isResolvingStrayShots() {
+        return strayShotsOrigin != null;
+    }
+
+    /** @return the original target while its shots go on to other units (house rule), otherwise null */
+    public @Nullable Targetable getStrayShotsOrigin() {
+        return strayShotsOrigin;
+    }
+
+    public void setStrayShotsOrigin(@Nullable Targetable strayShotsOrigin) {
+        this.strayShotsOrigin = strayShotsOrigin;
     }
 
     public void setFiredTsempThisTurn(boolean firedTsempThisTurn) {

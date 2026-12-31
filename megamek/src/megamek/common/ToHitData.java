@@ -90,6 +90,9 @@ public class ToHitData extends TargetRoll {
      */
     private int eiReduction = 0;
 
+    /** Only set by {@link megamek.common.compute.Compute#getRangeMods}: the target is at long or extreme range */
+    private boolean atLongRange = false;
+
     /**
      * Indicates if the primary cover is damagable.
      */
@@ -436,4 +439,13 @@ public class ToHitData extends TargetRoll {
         );
     }
 
+
+    /** @return {@code true} if these are the modifiers for an attack at long or extreme range */
+    public boolean isAtLongRange() {
+        return atLongRange;
+    }
+
+    public void setAtLongRange(boolean atLongRange) {
+        this.atLongRange = atLongRange;
+    }
 }

@@ -46,6 +46,8 @@ import megamek.common.Configuration;
 import megamek.common.TechConstants;
 import megamek.common.alphaStrike.AlphaStrikeElement;
 import megamek.common.alphaStrike.conversion.ASConverter;
+import megamek.common.loaders.AirProxyFile;
+import megamek.common.loaders.EntitySavingException;
 import megamek.common.loaders.MekFileParser;
 import megamek.common.loaders.MekSummary;
 import megamek.common.loaders.MekSummaryCache;
@@ -152,6 +154,9 @@ public class MegaMekCommandLineParser extends AbstractCommandLineParser {
                         break;
                     case VALIDATE:
                         processUnitValidator();
+                        break;
+                    case AIR_PROXY:
+                        processAirProxy();
                         break;
                     case EXPORT:
                         processUnitExporter();
@@ -312,6 +317,27 @@ public class MegaMekCommandLineParser extends AbstractCommandLineParser {
             }
         } else {
             throw new ParseException("\"chassis model\" expected as input");
+        }
+        System.exit(0);
+    }
+
+    /** Writes an AirProxy for a fighter to the unit folder, where the lobby finds it. */
+    private void processAirProxy() throws ParseException {
+        if (getTokenType() != TOK_LITERAL) {
+            throw new ParseException("\"chassis model\" of a fighter expected as input");
+        }
+        String name = getTokenValue();
+        nextToken();
+        Entity fighter = MekSummary.loadEntity(name);
+        if (fighter == null) {
+            logger.error("{} not found. Use the \"chassis model\" that the unit selector shows.", name);
+            System.exit(1);
+        }
+        try {
+            logger.info("Created {}", AirProxyFile.write(fighter, new File(Configuration.unitsDir(), "AirProxy")));
+        } catch (EntitySavingException ex) {
+            logger.error("Could not create the AirProxy: {}", ex.getMessage());
+            System.exit(1);
         }
         System.exit(0);
     }

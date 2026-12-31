@@ -151,6 +151,12 @@ public class ThunderBoltWeaponHandler extends MissileWeaponHandler {
         return false;
     }
 
+    /** A Thunderbolt is a single missile. */
+    @Override
+    protected int getShotsFired() {
+        return 1;
+    }
+
     /*
      * (non-Javadoc)
      *

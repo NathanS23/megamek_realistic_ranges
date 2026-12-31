@@ -40,6 +40,7 @@ import java.util.StringJoiner;
 import java.util.stream.Collectors;
 
 import megamek.common.Messages;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.equipment.EquipmentType;
 import megamek.common.equipment.Mounted;
@@ -166,13 +167,19 @@ public class InfantryTROView extends TROView {
         }
 
         sj = new StringJoiner(", ");
-        final int maxRange = rangeWeapon.getInfantryRange() * 3;
+        // The house rules for longer ranges and flattened range modifiers
+        final InfantryWeapon weaponForRange = rangeWeapon;
+        Mounted<?> rangeMount = inf.getWeaponList().stream()
+              .filter(weapon -> weapon.getType() == weaponForRange)
+              .findFirst().orElse(null);
+        final boolean isFlat = CombinedArmsRules.usesFlatRangeModifiers(inf);
+        final int maxRange = CombinedArmsRules.scaleRange(rangeMount, rangeWeapon.getInfantryRange() * 3);
         int lastMod = Compute.getInfantryRangeMods(0, rangeWeapon, inf.getSecondaryWeapon(),
-              inf.getDisposableWeapon(), false).getValue();
+              inf.getDisposableWeapon(), false, isFlat).getValue();
         int hex = 0;
         for (int range = 1; range <= (maxRange + 1); range++) {
-            final int mod = Compute.getInfantryRangeMods(range, rangeWeapon, inf.getSecondaryWeapon(),
-                  inf.getDisposableWeapon(), false).getValue();
+            final int mod = Compute.getInfantryRangeMods(CombinedArmsRules.toBaseRange(rangeMount, range), rangeWeapon,
+                  inf.getSecondaryWeapon(), inf.getDisposableWeapon(), false, isFlat).getValue();
             if (mod != lastMod) {
                 if ((range - hex) > 1) {
                     sj.add(String.format("%+d (%d-%d Hexes)", lastMod, hex, range - 1));

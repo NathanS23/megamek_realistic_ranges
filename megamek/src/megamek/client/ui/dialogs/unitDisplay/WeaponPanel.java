@@ -1676,6 +1676,7 @@ public class WeaponPanel extends PicMap implements ListSelectionListener, Action
                     wInfantryRange5R.setVisible(true);
                     break;
             }
+            applyRangeRulesToInfantryTable(mounted);
         } else {
             wDamageTrooperL.setVisible(false);
             wDamageTrooperR.setVisible(false);
@@ -2217,6 +2218,24 @@ public class WeaponPanel extends PicMap implements ListSelectionListener, Action
         int farthest = (matcher.group(2) == null) ? nearest : Integer.parseInt(matcher.group(2));
         return (farthest == 0) ? rangeText
               : (scale.applyAsInt(nearest - 1) + 1) + " - " + scale.applyAsInt(farthest);
+    }
+
+    /** Shows the infantry range table with the house rules for longer ranges and flattened range modifiers. */
+    private void applyRangeRulesToInfantryTable(WeaponMounted weapon) {
+        IntUnaryOperator scale = range -> CombinedArmsRules.scaleRange(weapon, range);
+        for (JLabel range : List.of(wInfantryRange1L, wInfantryRange2L, wInfantryRange3L, wInfantryRange4L,
+              wInfantryRange5L)) {
+            if (range.isVisible() && (CombinedArmsRules.weaponRangeMultiplier(weapon) > 1)) {
+                range.setText(scaleRangeText(range.getText(), scale));
+            }
+        }
+        for (JLabel modifier : List.of(wInfantryRange1R, wInfantryRange2R, wInfantryRange3R, wInfantryRange4R,
+              wInfantryRange5R)) {
+            if (modifier.isVisible()) {
+                modifier.setText("%+d".formatted(CombinedArmsRules.rangeModifier(entity,
+                      Integer.parseInt(modifier.getText()))));
+            }
+        }
     }
 
     private void updateAttackValues(WeaponMounted weapon, AmmoMounted ammo) {

@@ -45,6 +45,7 @@ import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeSideTable;
+import megamek.common.enums.GamePhase;
 import megamek.common.equipment.AmmoMounted;
 import megamek.common.game.Game;
 import megamek.common.loaders.EntityLoadingException;
@@ -70,6 +71,23 @@ public class MGAWeaponHandler extends MGHandler {
      */
     public MGAWeaponHandler(ToHitData t, WeaponAttackAction w, Game g, TWGameManager m) throws EntityLoadingException {
         super(t, w, g, m);
+    }
+
+    @Override
+    protected void setStrayShots(int shots) {
+        super.setStrayShots(shots);
+        howManyShots = shots;
+    }
+
+    @Override
+    protected int getShotsFired() {
+        return howManyShots;
+    }
+
+    /** All guns of the array hit conventional infantry; damage that is too much for it has its own house rule. */
+    @Override
+    protected void resolveStrayShots(GamePhase phase, Vector<Report> reports, boolean isMiss, int hits) {
+        super.resolveStrayShots(phase, reports, isMiss, target.isConventionalInfantry() ? howManyShots : hits);
     }
 
     @Override

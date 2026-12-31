@@ -52,6 +52,7 @@ import megamek.common.LosEffects;
 import megamek.common.PartialCover;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeECM;
 import megamek.common.compute.ComputeSideTable;
@@ -148,10 +149,13 @@ public class ComputeTerrainMods {
         boolean isBombAttack = (weaponType != null) && weaponType.hasAnyFlag(WeaponType.F_ALT_BOMB,
               WeaponType.F_DIVE_BOMB);
         boolean isADA = (ammoType != null) && ammoType.getMunitionType().contains(AmmoType.Munitions.M_ADA);
+        boolean isAtLongRange = false;
 
         if (((los.getThruBldg() == null) || !los.getTargetPosition().equals(attacker.getPosition())) &&
               ((weaponType != null) && !isBombAttack && !isADA) && (weaponId > WeaponType.WEAPON_NA)) {
-            toHit.append(Compute.getRangeMods(game, attacker, weapon, ammo, target, allECMInfo, isStrafing));
+            ToHitData rangeMods = Compute.getRangeMods(game, attacker, weapon, ammo, target, allECMInfo, isStrafing);
+            toHit.append(rangeMods);
+            isAtLongRange = rangeMods.isAtLongRange();
         }
 
         // add in LOS mods that we've been keeping
@@ -194,11 +198,12 @@ public class ComputeTerrainMods {
         ToHitData terrainModifier = Compute.getTargetTerrainModifier(game, target, eiPilotStatus, inSameBuilding,
               underWater);
 
-        if (targetType != Targetable.TYPE_MINEFIELD_DELIVER
+        boolean targetTerrainCounts = targetType != Targetable.TYPE_MINEFIELD_DELIVER
               && targetType != Targetable.TYPE_SATURATION
               && !isPointBlankShot
               && !semiGuidedIndirectVsTaggedTarget
-              && !indirectMortarWithoutSpotter) {
+              && !indirectMortarWithoutSpotter;
+        if (targetTerrainCounts) {
             toHit.append(terrainModifier);
         }
 
@@ -302,6 +307,20 @@ public class ComputeTerrainMods {
                 if (addWaterPartial) {
                     toHit.addModifier(1, Messages.getString("WeaponAttackAction.AeTargetHasPartialCoverWater"));
                 }
+            }
+        }
+
+        // House rule: Sniper helps at long and extreme range if woods or partial cover protect the target
+        if (isAtLongRange
+              && attacker.hasAbility(OptionsConstants.GUNNERY_SNIPER)
+              && CombinedArmsRules.usesFlatRangeAbilities(attacker)) {
+            boolean isInWoods = targetTerrainCounts && !semiGuidedDirectVsTaggedTarget
+                  && Compute.isProtectedByWoods(game, entityTarget);
+            // Arced shots pass over woods and cover
+            boolean isBehindWoods = los.thruWoods() && !los.isArcedAttack();
+            boolean hasCover = (los.partialCoverModifier(game) > 0) && !semiguidedNoWater && !los.isArcedAttack();
+            if (isInWoods || isBehindWoods || hasCover) {
+                toHit.addModifier(-1, Messages.getString("WeaponAttackAction.SniperCover"));
             }
         }
 

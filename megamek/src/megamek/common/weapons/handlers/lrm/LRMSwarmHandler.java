@@ -36,11 +36,14 @@ package megamek.common.weapons.handlers.lrm;
 
 import java.io.Serial;
 import java.util.Vector;
+import jakarta.annotation.Nullable;
 
+import megamek.common.HitData;
 import megamek.common.Report;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.battleArmor.BattleArmor;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeECM;
 import megamek.common.enums.GamePhase;
@@ -346,10 +349,8 @@ public class LRMSwarmHandler extends LRMHandler {
         // the damage to adjacent infantry should be based on the missiles left over,
         // not the total rack size.
         if (target.isConventionalInfantry()) {
-            int missiles = weaponAttackAction.isSwarmingMissiles() ? weaponAttackAction.getSwarmMissiles()
-                  : weaponType.getRackSize();
             double toReturn = Compute.directBlowInfantryDamage(
-                  missiles, getInfantryDamageClassShift(),
+                  getMissilesInFlight(), getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
@@ -413,6 +414,29 @@ public class LRMSwarmHandler extends LRMHandler {
         return false;
     }
 
+    /** @return the missiles that this attack started with */
+    private int getMissilesInFlight() {
+        return weaponAttackAction.isSwarmingMissiles() ? weaponAttackAction.getSwarmMissiles()
+              : weaponType.getRackSize();
+    }
+
+    /**
+     * With the house rule for leftover shots, conventional infantry only uses up the missiles it takes to destroy it.
+     * The hit carries the number of missiles, so that the damage code works out the share that was not needed.
+     */
+    @Override
+    protected double getRawBurst() {
+        return (target.isConventionalInfantry() && CombinedArmsRules.usesClusterSpillover(game))
+              ? getMissilesInFlight() : 0;
+    }
+
+    /** The missiles that were not needed fly on to the next target of the swarm, instead of spilling over as damage. */
+    @Override
+    protected void resolveInfantrySpillover(Entity destroyedTarget, HitData targetHit, @Nullable IBuilding bldg,
+          int bldgAbsorbs, Vector<Report> vPhaseReport) {
+        swarmMissilesNowLeft = Math.max(swarmMissilesNowLeft, (int) targetHit.getRemainingBurst());
+    }
+
     @Override
     protected int calcHits(Vector<Report> vPhaseReport) {
         // conventional infantry gets hit in one lump
@@ -423,6 +447,7 @@ public class LRMSwarmHandler extends LRMHandler {
             // with. Asked and answered officially - "That's a strange side-effect of the infantry rules, but yes":
             // https://www.battletech.com/forums/index.php/topic,46840.msg1080115.html#msg1080115
             // Without this the remainder is never updated here and the missiles chain on to a further target.
+            // With the house rule for leftover shots, resolveInfantrySpillover() sets the real remainder.
             swarmMissilesNowLeft = 0;
             if (attackingEntity instanceof BattleArmor) {
                 bSalvo = true;

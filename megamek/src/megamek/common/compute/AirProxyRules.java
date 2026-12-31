@@ -46,6 +46,7 @@ import megamek.common.enums.AirAttackMode;
 import megamek.common.equipment.WeaponMounted;
 import megamek.common.equipment.WeaponType;
 import megamek.common.game.Game;
+import megamek.common.options.OptionsConstants;
 import megamek.common.units.Entity;
 import megamek.common.units.Targetable;
 import megamek.common.units.VTOL;
@@ -287,6 +288,14 @@ public final class AirProxyRules {
         };
         ToHitData toHit = new ToHitData();
         toHit.addModifier(modifier, Messages.getString("AirAttackMode.modifier." + mode.name()));
+        // As for aircraft on the ground map, CO p.75
+        if (attacker.hasAbility(OptionsConstants.GUNNERY_GOLDEN_GOOSE)) {
+            if (mode.isBombing()) {
+                toHit.addModifier(-2, Messages.getString("WeaponAttackAction.GoldenGoose"));
+            } else if (mode == AirAttackMode.STRIKE) {
+                toHit.addModifier(-1, Messages.getString("WeaponAttackAction.GoldenGoose"));
+            }
+        }
         if (mode.isBombing() && isMarkedWithTag(game, attacker, target)) {
             toHit.addModifier(TAG_BOMBING_MODIFIER, Messages.getString("AirAttackMode.modifier.tag"));
         }

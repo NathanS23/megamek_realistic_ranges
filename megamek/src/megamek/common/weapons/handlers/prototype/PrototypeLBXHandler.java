@@ -77,8 +77,8 @@ public class PrototypeLBXHandler extends LBXHandler {
         int shotMod = getClusterModifiers(true);
 
         shotMod -= 1;
-        int shotsHit = allShotsHit() ? weaponType.getRackSize() : Compute
-              .missilesHit(weaponType.getRackSize(), shotMod);
+        int shotsHit = allShotsHit() ? getRackSize() : Compute
+              .missilesHit(getRackSize(), shotMod);
 
         Report r = new Report(3325);
         r.subject = subjectId;

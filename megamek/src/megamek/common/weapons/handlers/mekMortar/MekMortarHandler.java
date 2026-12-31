@@ -84,9 +84,9 @@ public class MekMortarHandler extends AmmoWeaponHandler {
         int nMissilesModifier = getClusterModifiers(true);
 
         if (targetHex) {
-            missilesHit = weaponType.getRackSize();
+            missilesHit = getRackSize();
         } else {
-            missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+            missilesHit = Compute.missilesHit(getRackSize(),
                   nMissilesModifier);
         }
 
@@ -126,7 +126,7 @@ public class MekMortarHandler extends AmmoWeaponHandler {
     protected int calcDamagePerHit() {
         if (target.isConventionalInfantry()) {
             double toReturn = Compute.directBlowInfantryDamage(
-                  weaponType.getRackSize(), getInfantryDamageClassShift(),
+                  getRackSize(), getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
@@ -135,6 +135,16 @@ public class MekMortarHandler extends AmmoWeaponHandler {
             return (int) toReturn;
         }
         return 2;
+    }
+
+    @Override
+    protected int getShotsFired() {
+        return getRackSize();
+    }
+
+    @Override
+    protected boolean hitsInfantryInOneLump() {
+        return true;
     }
 
 }

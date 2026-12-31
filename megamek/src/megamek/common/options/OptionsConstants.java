@@ -465,8 +465,14 @@ public class OptionsConstants {
     public static final String ADVANCED_COMBAT_HOUSE_INFANTRY_DAMAGE_SPILLOVER = "house_infantry_damage_spillover";
     /** House rule: damage that spills over between infantry can hit friends of the attacker. */
     public static final String ADVANCED_COMBAT_HOUSE_INFANTRY_SPILLOVER_FRIENDLY_FIRE = "house_infantry_spillover_friendly_fire";
-    /** House rule: LRMs and SRMs that miss their target may hit other units in the hex. */
-    public static final String ADVANCED_COMBAT_HOUSE_STRAY_MISSILES = "house_stray_missiles";
+    /** House rule: shots of a cluster or burst attack that hit, but not with all shots, go on to other units. */
+    public static final String ADVANCED_COMBAT_HOUSE_CLUSTER_HEX_SPILLOVER = "house_cluster_hex_spillover";
+    /** House rule: attacks that miss completely go on to other units, buildings and woods. */
+    public static final String ADVANCED_COMBAT_HOUSE_STRAY_SHOTS = "house_stray_shots";
+    /** House rule: to-hit modifier for the shots left over from an attack that hit. */
+    public static final String ADVANCED_COMBAT_HOUSE_CLUSTER_SPILLOVER_MODIFIER = "house_cluster_spillover_modifier";
+    /** House rule: to-hit modifier for the shots of an attack that missed completely. */
+    public static final String ADVANCED_COMBAT_HOUSE_PRIMARY_MISS_MODIFIER = "house_primary_miss_modifier";
     /** House rule: only lasers, machine guns, flamers and light or rapid-fire autocannons may strafe. */
     public static final String ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY = "house_strafe_burst_weapons_only";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS_RANGE = "tacops_los_range";

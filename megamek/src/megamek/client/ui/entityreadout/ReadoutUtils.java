@@ -37,16 +37,22 @@ import static megamek.client.ui.entityreadout.TableElement.JUSTIFIED_LEFT;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import megamek.client.ui.Messages;
+import megamek.common.RangeType;
 import megamek.common.bays.Bay;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.enums.TechBase;
 import megamek.common.equipment.*;
+import megamek.common.options.OptionsConstants;
 import megamek.common.units.Entity;
 import megamek.common.units.InfantryCompartment;
 import megamek.common.units.Mek;
 import megamek.common.weapons.bayWeapons.BayWeapon;
+import megamek.common.weapons.infantry.InfantryWeapon;
 
 /**
  * This class contains some readout modules that are used by Entity types that are not in the same hierarchy (e.g.
@@ -204,6 +210,52 @@ final class ReadoutUtils {
         }
         result.add(wpnTable);
         return result;
+    }
+
+    /**
+     * Lists the ranges of all weapons that have longer ranges because of a house rule, each type of weapon once.
+     *
+     * @return the table, or an empty list if all weapons have their normal ranges
+     */
+    static List<ViewElement> getLongerRanges(Entity entity) {
+        boolean usesAerospaceRanges = entity.isAero() && !entity.isAeroLandedOnGroundMap();
+        TableElement table = new TableElement(5);
+        table.setColNames(Messages.getString("MekView.LongerRanges"), "Short", "Medium", "Long", "Extreme");
+        table.setJustification(JUSTIFIED_LEFT, JUSTIFIED_CENTER, JUSTIFIED_CENTER, JUSTIFIED_CENTER, JUSTIFIED_CENTER);
+        Set<String> names = new HashSet<>();
+        for (WeaponMounted weapon : entity.getWeaponList()) {
+            WeaponType weaponType = weapon.getType();
+            if (weaponType.hasFlag(WeaponTypeFlag.INTERNAL_REPRESENTATION)
+                  || (CombinedArmsRules.weaponRangeMultiplier(weapon) == 1)
+                  || !names.add(weaponType.getName())) {
+                continue;
+            }
+            int[] ranges;
+            int maxBracket;
+            if (usesAerospaceRanges) {
+                ranges = weaponType.getATRanges(weapon);
+                maxBracket = weaponType.getMaxRange(weapon);
+            } else {
+                if (weaponType instanceof InfantryWeapon infantryWeapon) {
+                    int range = infantryWeapon.getInfantryRange();
+                    ranges = CombinedArmsRules.scaleRanges(weapon, new int[] { 0, range, range * 2, range * 3, 0 });
+                } else {
+                    ranges = weaponType.getRanges(weapon);
+                }
+                maxBracket = entity.getGame().getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)
+                      ? RangeType.RANGE_EXTREME : RangeType.RANGE_LONG;
+            }
+            ViewElement[] row = new ViewElement[5];
+            row[0] = new PlainElement(weaponType.getName());
+            for (int bracket = RangeType.RANGE_SHORT; bracket <= RangeType.RANGE_EXTREME; bracket++) {
+                int nearest = (bracket == RangeType.RANGE_SHORT) ? 1 : (ranges[bracket - 1] + 1);
+                row[bracket - RangeType.RANGE_SHORT + 1] = new PlainElement(
+                      ((bracket <= maxBracket) && (ranges[bracket] >= nearest))
+                            ? (nearest + "-" + ranges[bracket]) : "-");
+            }
+            table.addRow(row);
+        }
+        return table.isEmpty() ? List.of() : List.of(new PlainLine(), table);
     }
 
     private record BayInfo(int damagedWeapons, int totalHeat) {}

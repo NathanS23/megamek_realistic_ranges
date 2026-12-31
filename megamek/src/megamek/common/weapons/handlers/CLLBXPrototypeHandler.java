@@ -80,7 +80,7 @@ public class CLLBXPrototypeHandler extends LBXHandler {
         int nHitsModifier = getClusterModifiers(true);
 
         if (allShotsHit()) {
-            shotsHit = weaponType.getRackSize();
+            shotsHit = getRackSize();
             if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)
                   && (nRange > weaponType.getRanges(weapon)[RangeType.RANGE_LONG])) {
                 shotsHit = (int) Math.ceil(shotsHit * .75);
@@ -92,7 +92,7 @@ public class CLLBXPrototypeHandler extends LBXHandler {
         } else {
             // flat modifier of -1, because of prototype
             nHitsModifier -= 1;
-            shotsHit = Compute.missilesHit(weaponType.getRackSize(), nHitsModifier);
+            shotsHit = Compute.missilesHit(getRackSize(), nHitsModifier);
         }
 
         Report r = new Report(3325);

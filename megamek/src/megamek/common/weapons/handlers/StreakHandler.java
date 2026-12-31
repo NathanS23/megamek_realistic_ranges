@@ -80,7 +80,7 @@ public class StreakHandler extends MissileWeaponHandler {
     protected int calcDamagePerHit() {
         if (target.isConventionalInfantry()) {
             return Compute.directBlowInfantryDamage(
-                  weaponType.getRackSize() * 2, getInfantryDamageClassShift(),
+                  getRackSize() * 2, getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
@@ -93,6 +93,12 @@ public class StreakHandler extends MissileWeaponHandler {
         return 1;
     }
 
+    /** A Streak launcher that gets no lock does not fire. */
+    @Override
+    protected int getShotsFired() {
+        return (bMissed && !isStrayAttack()) ? 0 : super.getShotsFired();
+    }
+
     @Override
     protected int calcHits(Vector<Report> vPhaseReport) {
         // conventional infantry gets hit in one lump
@@ -100,7 +106,7 @@ public class StreakHandler extends MissileWeaponHandler {
         if (target.isConventionalInfantry()) {
             if (attackingEntity instanceof BattleArmor) {
                 bSalvo = true;
-                return ((BattleArmor) attackingEntity).getShootingStrength();
+                return getFiringTroopers();
             }
             return 1;
         }
@@ -122,9 +128,9 @@ public class StreakHandler extends MissileWeaponHandler {
         }
 
         if (amsMod == 0 && allShotsHit()) {
-            missilesHit = weaponType.getRackSize();
+            missilesHit = getRackSize();
         } else {
-            missilesHit = Compute.missilesHit(weaponType.getRackSize(), amsMod + nMissilesModifier,
+            missilesHit = Compute.missilesHit(getRackSize(), amsMod + nMissilesModifier,
                   weapon.isHotLoaded(), allShotsHit(), isAdvancedAMS());
             if (amsMod != 0) {
                 Report r;

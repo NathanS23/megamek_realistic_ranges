@@ -90,7 +90,7 @@ public class LRMHandler extends MissileWeaponHandler {
      */
     protected boolean isIncendiaryMixed() {
         // The incendiary missiles of a salvo stay with its original target
-        if ((ammo == null) || isStrayMissileAttack()) {
+        if ((ammo == null) || isStrayAttack()) {
             return false;
         }
         AmmoType ammoType = ammo.getType();
@@ -362,7 +362,7 @@ public class LRMHandler extends MissileWeaponHandler {
 
         // ELRMs may be reduced under minimum range.
         // Ignore this for space combat. 1 hex is 18km across.
-        if (weaponType instanceof ExtendedLRMWeapon && !isStrayMissileAttack() && !game.getBoard().isSpace()
+        if (weaponType instanceof ExtendedLRMWeapon && !isStrayAttack() && !game.getBoard().isSpace()
               && (nRange <= weaponType.getMinimumRange())) {
             int reducedRackSize = Game.rulesManager.getRulesWeapons().getELRMMinimumRackSize(rackSize);
             if (reducedRackSize < rackSize) {

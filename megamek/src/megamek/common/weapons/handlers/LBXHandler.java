@@ -74,7 +74,7 @@ public class LBXHandler extends AmmoWeaponHandler {
     protected int calcDamagePerHit() {
         if (target.isConventionalInfantry()) {
             double toReturn = Compute.directBlowInfantryDamage(
-                  weaponType.getDamage(), getInfantryDamageClassShift(),
+                  isStrayAttack() ? getStrayShots() : weaponType.getDamage(), getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(WeaponType.WEAPON_CLUSTER_BALLISTIC),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
@@ -102,7 +102,7 @@ public class LBXHandler extends AmmoWeaponHandler {
         int nHitsModifier = getClusterModifiers(true);
 
         if (allShotsHit()) {
-            shotsHit = weaponType.getRackSize();
+            shotsHit = getRackSize();
             if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)
                   && (nRange > weaponType.getRanges(weapon)[RangeType.RANGE_LONG])) {
                 shotsHit = (int) Math.ceil(shotsHit * .75);
@@ -112,7 +112,7 @@ public class LBXHandler extends AmmoWeaponHandler {
                 shotsHit = (int) Math.ceil(shotsHit * .5);
             }
         } else {
-            shotsHit = Compute.missilesHit(weaponType.getRackSize(), nHitsModifier);
+            shotsHit = Compute.missilesHit(getRackSize(), nHitsModifier);
         }
 
         Report report = new Report(3325);
@@ -138,6 +138,16 @@ public class LBXHandler extends AmmoWeaponHandler {
         vPhaseReport.addElement(report);
         bSalvo = true;
         return shotsHit;
+    }
+
+    @Override
+    protected int getShotsFired() {
+        return getRackSize();
+    }
+
+    @Override
+    protected boolean hitsInfantryInOneLump() {
+        return true;
     }
 
     @Override

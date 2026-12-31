@@ -1981,6 +1981,10 @@ public class LosEffects {
         arcedShot = isArced;
     }
 
+    public boolean isArcedAttack() {
+        return arcedShot;
+    }
+
     /**
      * Build line of sight effects between coordinates c1 and c2 at height h1 and h2 respectively.
      *

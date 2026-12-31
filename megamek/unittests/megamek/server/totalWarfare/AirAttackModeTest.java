@@ -79,11 +79,14 @@ import megamek.common.units.Tank;
 import megamek.common.units.Targetable;
 import megamek.common.units.VTOL;
 import megamek.common.weapons.Weapon;
+import megamek.common.weapons.handlers.WeaponHandler;
 import megamek.server.Server;
 import megamek.server.commands.AirModeCommand;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -506,6 +509,71 @@ class AirAttackModeTest extends GameBoardTestCase {
         assertImpossible(toHit(dive, target));
     }
 
+    private static void setAbility(Entity entity, String ability, Object value) {
+        entity.getCrew().getOptions().getOption(ability).setValue(value);
+    }
+
+    @Test
+    void goldenGooseHelpsStrikesAndBombs() throws Exception {
+        WeaponMounted laser = addWeapon("ISLargeLaser");
+        BipedMek mek = mek(PROXY_HEX.translated(0, 3));
+        loadBombs(BombTypeEnum.HE, 5);
+        HexTarget hex = bombTarget(PROXY_HEX.translated(2, 8));
+        WeaponMounted dive = bombAttack(IBomber.DIVE_BOMB_ATTACK);
+        WeaponMounted altitude = bombAttack(IBomber.ALT_BOMB_ATTACK);
+        int mekModifiers = mekTargetModifiers(mek);
+        setAbility(proxy, OptionsConstants.GUNNERY_GOLDEN_GOOSE, true);
+
+        setMode(AirAttackMode.STRIKE, 7);
+        assertEquals(1 + mekModifiers, toHit(laser, mek).getValue(), toHit(laser, mek).getDesc());
+        setMode(AirAttackMode.STRAFE, 7);
+        assertEquals(4 + mekModifiers, toHit(laser, mek).getValue(), "no bonus for strafing");
+        setMode(AirAttackMode.DIVE_BOMB, 7);
+        assertEquals(0, toHit(dive, hex).getValue(), toHit(dive, hex).getDesc());
+        setMode(AirAttackMode.ALTITUDE_BOMB, AirProxyRules.elevationForAltitude(5));
+        assertEquals(3, toHit(altitude, hex).getValue(), toHit(altitude, hex).getDesc());
+    }
+
+    @Test
+    void humanTroTreatsProxiesAsAircraft() {
+        TWDamageManager damageManager = new TWDamageManager(gameManager, game);
+        BipedMek attacker = mek(PROXY_HEX.translated(0, 3));
+        VTOL realVtol = vtol("Test", 0, PROXY_HEX.translated(0, 5));
+
+        setAbility(attacker, OptionsConstants.MISC_HUMAN_TRO, Crew.HUMAN_TRO_AERO);
+        assertEquals(1, damageManager.calcCritBonus(attacker, proxy, 5, false));
+        assertEquals(0, damageManager.calcCritBonus(attacker, realVtol, 5, false));
+
+        setAbility(attacker, OptionsConstants.MISC_HUMAN_TRO, Crew.HUMAN_TRO_VEE);
+        assertEquals(0, damageManager.calcCritBonus(attacker, proxy, 5, false));
+        assertEquals(1, damageManager.calcCritBonus(attacker, realVtol, 5, false));
+    }
+
+    private int clusterModifier(WeaponMounted weapon, Targetable target) throws Exception {
+        return new WeaponHandler(new ToHitData(), attack(weapon, target), game, gameManager) {
+            int modifier() {
+                return getClusterModifiers(false);
+            }
+        }.modifier();
+    }
+
+    @Test
+    void sandblasterUsesShortRangeOnAttackRuns() throws Exception {
+        // Its normal ranges are 3/6/9, less than the elevation of the proxy
+        WeaponMounted srm = addWeapon("ISSRM6");
+        proxy.addEquipment(EquipmentType.get("IS Ammo SRM-6"), Tank.LOC_BODY);
+        proxy.loadAllWeapons();
+        BipedMek mek = mek(PROXY_HEX.translated(0, 8));
+        setAbility(proxy, OptionsConstants.GUNNERY_SANDBLASTER, srm.getType().getName());
+
+        setMode(AirAttackMode.NONE, 11);
+        assertEquals(2, clusterModifier(srm, mek), "no attack run: the real distance counts");
+        setMode(AirAttackMode.STRIKE, 11);
+        assertEquals(4, clusterModifier(srm, mek), "attack run in the cluster");
+        mek.setPosition(PROXY_HEX.translated(0, 9));
+        assertEquals(2, clusterModifier(srm, mek), "outside the cluster");
+    }
+
     @Test
     void onlyProxiesCanAlwaysCarryBombs() {
         VTOL standard = vtol("H-7", 0, PROXY_HEX);
@@ -620,6 +688,33 @@ class AirAttackModeTest extends GameBoardTestCase {
         gameManager.resolveOnlyWeaponAttacks();
         gameManager.resolveAirAttackRuns();
         assertEquals(5, proxy.getElevation());
+    }
+
+    // endregion
+
+    // region Stray shots
+
+    /** Fires at the first unit with a roll that always misses, and finds out whether the next unit is attacked. */
+    private boolean strayShotReaches(AirAttackMode mode, Coords targetHex, Coords otherHex) throws Exception {
+        WeaponMounted laser = addWeapon("ISLargeLaser");
+        setMode(mode, 7);
+        BipedMek target = mek(targetHex);
+        mek(otherHex);
+        game.addAction(attack(laser, target));
+        gameManager.resolveOnlyWeaponAttacks();
+        WeaponHandler handler = (WeaponHandler) game.getAttacksVector().getFirst();
+        handler.toHit = new ToHitData(13, "always misses");
+        Vector<Report> reports = new Vector<>();
+        handler.handle(GamePhase.FIRING, reports);
+        assertEquals(target.getTotalOArmor(), target.getTotalArmor());
+        return reports.stream().anyMatch(report -> report.messageId == 3427);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AirAttackMode.class, names = { "NONE", "STRAFE", "STRIKE" })
+    void missedShotsReachOtherUnitsInTheHex(AirAttackMode mode) throws Exception {
+        Coords hex = PROXY_HEX.translated(0, 3);
+        assertTrue(strayShotReaches(mode, hex, hex));
     }
 
     // endregion

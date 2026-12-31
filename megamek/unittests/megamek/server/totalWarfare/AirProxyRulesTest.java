@@ -34,6 +34,7 @@ package megamek.server.totalWarfare;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -41,24 +42,33 @@ import static org.mockito.ArgumentMatchers.anyInt;
 
 import java.io.File;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import megamek.common.CriticalSlot;
 import megamek.common.GameBoardTestCase;
 import megamek.common.HitData;
 import megamek.common.Player;
+import megamek.common.TechConstants;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
 import megamek.common.board.Coords;
 import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.Compute;
+import megamek.common.compute.ComputeArc;
 import megamek.common.enums.GamePhase;
+import megamek.common.equipment.Engine;
 import megamek.common.equipment.EquipmentType;
+import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponMounted;
 import megamek.common.game.Game;
+import megamek.common.loaders.AirProxyFile;
+import megamek.common.loaders.EntitySavingException;
 import megamek.common.loaders.MekFileParser;
 import megamek.common.net.packets.Packet;
 import megamek.common.options.OptionsConstants;
+import megamek.common.units.Aero;
+import megamek.common.units.AeroSpaceFighter;
 import megamek.common.units.BipedMek;
 import megamek.common.units.Crew;
 import megamek.common.units.CrewType;
@@ -73,6 +83,7 @@ import megamek.server.commands.AirProxyCommand;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -447,6 +458,8 @@ class AirProxyRulesTest extends GameBoardTestCase {
         VTOL template = template();
         assertTrue(template.isAirProxy());
         assertEquals("AirProxy-Template", template.getModel());
+        assertEquals(0, template.calculateBattleValue());
+        assertEquals(0, template.calculateBattleValue(true, true));
         assertEquals(99, template.getWalkMP());
         assertEquals(149, template.getRunMP());
         for (int location = Tank.LOC_FRONT; location <= Tank.LOC_REAR; location++) {
@@ -454,6 +467,81 @@ class AirProxyRulesTest extends GameBoardTestCase {
         }
         assertEquals(1, template.getArmor(VTOL.LOC_ROTOR));
         assertEquals(ELEVATION, AirProxyRules.elevationForAltitude(ALTITUDE));
+    }
+
+    private static AeroSpaceFighter fighter() throws Exception {
+        AeroSpaceFighter fighter = new AeroSpaceFighter();
+        fighter.setChassis("Test Fighter");
+        fighter.setModel("TF-1/A");
+        fighter.setWeight(50);
+        fighter.setYear(3060);
+        fighter.setTechLevel(TechConstants.T_IS_TW_NON_BOX);
+        fighter.setMovementMode(EntityMovementMode.AERODYNE);
+        fighter.setEngine(new Engine(200, Engine.NORMAL_ENGINE, 0));
+        fighter.setArmorType(EquipmentType.T_ARMOR_STANDARD);
+        fighter.setArmorTechLevel(TechConstants.T_IS_TW_NON_BOX);
+        Mounted<?> lrm = fighter.addEquipment(EquipmentType.get("ISLRM20"), Aero.LOC_NOSE);
+        Mounted<?> artemis = fighter.addEquipment(EquipmentType.get("ISArtemisIV"), Aero.LOC_NOSE);
+        artemis.setLinked(lrm);
+        fighter.addEquipment(EquipmentType.get("ISERPPC"), Aero.LOC_LEFT_WING);
+        fighter.addEquipment(EquipmentType.get("ISERPPC"), Aero.LOC_RIGHT_WING);
+        fighter.addEquipment(EquipmentType.get("ISMediumLaser"), Aero.LOC_LEFT_WING, true);
+        fighter.addEquipment(EquipmentType.get("ISMediumLaser"), Aero.LOC_AFT);
+        fighter.addEquipment(EquipmentType.get("ISDoubleHeatSink"), Aero.LOC_FUSELAGE);
+        fighter.addEquipment(EquipmentType.get("IS Ammo LRM-20 Artemis-capable"), Aero.LOC_FUSELAGE);
+        return fighter;
+    }
+
+    @Test
+    void aProxyIsMadeFromAFighter(@TempDir File directory) throws Exception {
+        File file = AirProxyFile.write(fighter(), new File(directory, "AirProxy"));
+        VTOL proxy = (VTOL) new MekFileParser(file).getEntity();
+
+        assertEquals("Test Fighter AirProxy-TF-1/A", proxy.getShortNameRaw());
+        assertTrue(proxy.isAirProxy());
+        assertEquals(0, proxy.calculateBattleValue());
+        assertFalse(proxy.getFailedEquipment().hasNext());
+        VTOL template = template();
+        assertEquals(template.getWalkMP(), proxy.getWalkMP());
+        for (int location = 0; location < template.locations(); location++) {
+            assertEquals(template.getArmor(location), proxy.getArmor(location));
+        }
+        List<String> weapons = proxy.getWeaponList().stream()
+              .map(weapon -> weapon.getType().getInternalName() + " " + weapon.getLocation())
+              .toList();
+        assertEquals(List.of("LRM 20 " + Tank.LOC_FRONT, "ISERPPC " + Tank.LOC_RIGHT, "ISERPPC " + Tank.LOC_LEFT,
+              "Medium Laser " + Tank.LOC_REAR, "Medium Laser " + Tank.LOC_REAR), weapons);
+        WeaponMounted lrm = proxy.getWeaponList().getFirst();
+        assertEquals(1, lrm.getEnhancements().size());
+        assertEquals(1, proxy.getAmmo().size());
+        assertEquals(1, proxy.getMisc().size(), "no heat sinks");
+    }
+
+    @Test
+    void wingWeaponsOfAProxyFireForward() throws Exception {
+        VTOL proxy = deploy(template(), 0, PROXY_HEX);
+        VTOL vtol = deploy(vtol("Other", 0), 0, PROXY_HEX);
+        for (VTOL unit : List.of(proxy, vtol)) {
+            unit.setFacing(0);
+            unit.setSecondaryFacing(0);
+        }
+        BipedMek ahead = mek(1, PROXY_HEX.translated(0, 10));
+        BipedMek aheadLeft = mek(1, new Coords(PROXY_HEX.getX() - 3, PROXY_HEX.getY() - 10));
+        BipedMek aheadRight = mek(1, new Coords(PROXY_HEX.getX() + 3, PROXY_HEX.getY() - 10));
+        for (int location : new int[] { Tank.LOC_LEFT, Tank.LOC_RIGHT }) {
+            int gun = proxy.getEquipmentNum(proxy.addEquipment(EquipmentType.get("ISERPPC"), location));
+            int otherGun = vtol.getEquipmentNum(vtol.addEquipment(EquipmentType.get("ISERPPC"), location));
+            boolean isLeft = location == Tank.LOC_LEFT;
+            assertTrue(ComputeArc.isInArc(game, proxy.getId(), gun, ahead));
+            assertEquals(isLeft, ComputeArc.isInArc(game, proxy.getId(), gun, aheadLeft));
+            assertEquals(!isLeft, ComputeArc.isInArc(game, proxy.getId(), gun, aheadRight));
+            assertFalse(ComputeArc.isInArc(game, vtol.getId(), otherGun, ahead));
+        }
+    }
+
+    @Test
+    void onlyFightersGetAProxy(@TempDir File directory) {
+        assertThrows(EntitySavingException.class, () -> AirProxyFile.write(vtol("Other", 0), directory));
     }
 
     // endregion

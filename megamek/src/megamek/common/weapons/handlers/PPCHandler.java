@@ -79,6 +79,12 @@ public class PPCHandler extends EnergyWeaponHandler {
         }
     }
 
+    @Override
+    protected void continueFrom(WeaponHandler originalAttack) {
+        // The original attack has already released the charge
+        firesCapacitorCharge = (originalAttack instanceof PPCHandler ppc) && ppc.firesCapacitorCharge;
+    }
+
     /**
      * A charged PPC Capacitor adds {@code 5} to the PPC's damage, and so to its Attack Value when the Attack Value is
      * used.

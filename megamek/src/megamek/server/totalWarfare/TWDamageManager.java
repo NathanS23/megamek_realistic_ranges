@@ -49,6 +49,7 @@ import megamek.common.ToHitData;
 import megamek.common.actions.SuicideImplantsAttackAction;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.HitDamageType;
 import megamek.common.equipment.*;
@@ -3041,10 +3042,10 @@ public class TWDamageManager implements IDamageManager {
         if ((attacker != null) && !areaSatArty) {
             if ((entity instanceof Mek) && attacker.hasAbility(OptionsConstants.MISC_HUMAN_TRO, Crew.HUMAN_TRO_MEK)) {
                 critBonus += 1;
-            } else if ((entity instanceof Aero) &&
+            } else if (((entity instanceof Aero) || AirProxyRules.isAirProxy(entity)) &&
                   attacker.hasAbility(OptionsConstants.MISC_HUMAN_TRO, Crew.HUMAN_TRO_AERO)) {
                 critBonus += 1;
-            } else if ((entity instanceof Tank) &&
+            } else if ((entity instanceof Tank) && !AirProxyRules.isAirProxy(entity) &&
                   attacker.hasAbility(OptionsConstants.MISC_HUMAN_TRO, Crew.HUMAN_TRO_VEE)) {
                 critBonus += 1;
             } else if ((entity instanceof BattleArmor) &&

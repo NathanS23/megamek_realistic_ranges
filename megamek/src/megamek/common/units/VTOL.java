@@ -40,6 +40,7 @@ import java.io.Serial;
 import java.util.ArrayList;
 import java.util.List;
 
+import megamek.client.ui.clientGUI.calculationReport.CalculationReport;
 import megamek.common.CompositeTechLevel;
 import megamek.common.CriticalSlot;
 import megamek.common.Hex;
@@ -87,7 +88,8 @@ public class VTOL extends Tank implements IBomber {
     private final static String[] LOCATION_ABBREVIATIONS = { "BD", "FR", "RS", "LS", "RR", "RO", "TU" };
     private static final String[] LOCATION_NAMES = { "Body", "Front", "Right", "Left", "Rear", "Rotor", "Turret" };
 
-    private static final String AIR_PROXY_PREFIX = "AirProxy";
+    /** The model of a proxy starts with this. */
+    public static final String AIR_PROXY_PREFIX = "AirProxy";
 
     // critical hits
     public static final int CRIT_COPILOT = 15;
@@ -114,6 +116,37 @@ public class VTOL extends Tank implements IBomber {
      */
     public boolean isAirProxy() {
         return (getModel() != null) && getModel().startsWith(AIR_PROXY_PREFIX);
+    }
+
+    /** A proxy only passes attacks between two games. Its aircraft counts in the other one, so the proxy has no BV. */
+    @Override
+    protected int doBattleValueCalculation(boolean ignoreC3, boolean ignoreSkill, boolean ignoreTAG,
+          CalculationReport calculationReport) {
+        return isAirProxy() ? 0
+              : super.doBattleValueCalculation(ignoreC3, ignoreSkill, ignoreTAG, calculationReport);
+    }
+
+    /**
+     * The weapons of a proxy have the firing arcs of its aircraft: those in the wings fire forward and not to the side.
+     */
+    @Override
+    public int getWeaponArc(int weaponNumber) {
+        Mounted<?> mounted = getEquipment(weaponNumber);
+        if (isAirProxy() && !mounted.isSponsonTurretMounted() && !mounted.isPintleTurretMounted()) {
+            switch (mounted.getLocation()) {
+                case LOC_FRONT:
+                    return Compute.ARC_NOSE;
+                case LOC_LEFT:
+                    return Compute.ARC_LEFT_WING;
+                case LOC_RIGHT:
+                    return Compute.ARC_RIGHT_WING;
+                case LOC_REAR:
+                    return Compute.ARC_AFT;
+                default:
+                    break;
+            }
+        }
+        return super.getWeaponArc(weaponNumber);
     }
 
     @Override

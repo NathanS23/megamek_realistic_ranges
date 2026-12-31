@@ -61,6 +61,20 @@ public class MPodHandler extends LBXHandler {
         sSalvoType = " pellet(s) ";
     }
 
+    /** The pellets spread out, so fewer of them reach a target that is farther away. */
+    @Override
+    protected int getShotsFired() {
+        if (isStrayAttack()) {
+            return getStrayShots();
+        }
+        return switch (nRange) {
+            case 2 -> 10;
+            case 3 -> 5;
+            case 4 -> 2;
+            default -> 15;
+        };
+    }
+
     /*
      * (non-Javadoc)
      *
@@ -74,14 +88,7 @@ public class MPodHandler extends LBXHandler {
         if (target.isConventionalInfantry()) {
             return 1;
         }
-        int shots = 15;
-        if (nRange == 2) {
-            shots = 10;
-        } else if (nRange == 3) {
-            shots = 5;
-        } else if (nRange == 4) {
-            shots = 2;
-        }
+        int shots = getShotsFired();
 
         int hitMod = 0;
         if (bGlancing) {

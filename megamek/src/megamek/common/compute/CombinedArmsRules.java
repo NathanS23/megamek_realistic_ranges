@@ -38,7 +38,6 @@ import java.util.List;
 import jakarta.annotation.Nullable;
 import megamek.common.RangeType;
 import megamek.common.board.Coords;
-import megamek.common.equipment.AmmoType.AmmoTypeEnum;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponMounted;
 import megamek.common.equipment.WeaponType;
@@ -122,6 +121,38 @@ public final class CombinedArmsRules {
             return standardModifier;
         }
         return (standardModifier >= 6) ? 4 : (standardModifier + 1) / 2;
+    }
+
+    /**
+     * The Sniper and Range Master abilities have different rules with the flattened range modifiers. Sniper lowers the
+     * modifier for extreme range by 2 and helps against targets in woods or partial cover, but no longer halves range
+     * modifiers. Range Master no longer works for extreme range.
+     *
+     * @return {@code true} if these rules are used, also for airborne units, which keep the standard range modifiers
+     */
+    public static boolean usesFlatRangeAbilities(@Nullable Entity entity) {
+        return isActive(entity, OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+    }
+
+    /** @return {@code true} if the option to choose extreme range for Range Master is available */
+    public static boolean allowsExtremeRangeMaster(IGameOptions options) {
+        return !options.booleanOption(OptionsConstants.ADVANCED_COMBAT_HOUSE_FLAT_RANGE_MODIFIERS);
+    }
+
+    /**
+     * Applies the Sniper ability to a range modifier.
+     *
+     * @param modifier  the range modifier so far
+     * @param isExtreme {@code true} for the modifier of extreme range
+     */
+    public static int sniperRangeModifier(Entity attacker, int modifier, boolean isExtreme) {
+        if ((modifier <= 0) || !attacker.hasAbility(OptionsConstants.GUNNERY_SNIPER)) {
+            return modifier;
+        }
+        if (usesFlatRangeAbilities(attacker)) {
+            return isExtreme ? (modifier - 2) : modifier;
+        }
+        return modifier / 2;
     }
 
     // endregion
@@ -434,18 +465,39 @@ public final class CombinedArmsRules {
     }
 
     /**
-     * @param game         the current game
-     * @param launcherType the ammo type of a missile launcher
+     * @param game the current game
      *
-     * @return {@code true} if missiles from this launcher that miss may hit other units in the target's hex. This is
-     *       the case for all LRMs and SRMs except Streaks.
+     * @return {@code true} if the shots of a hit that did not hit the target themselves go on to other units
      */
-    public static boolean canHaveStrayMissiles(@Nullable Game game, AmmoTypeEnum launcherType) {
-        return isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_MISSILES)
-              && launcherType.isAnyOf(AmmoTypeEnum.LRM, AmmoTypeEnum.LRM_IMP, AmmoTypeEnum.LRM_PRIMITIVE,
-              AmmoTypeEnum.LRM_TORPEDO, AmmoTypeEnum.EXLRM, AmmoTypeEnum.NLRM, AmmoTypeEnum.NLRM_TORPEDO,
-              AmmoTypeEnum.SRM, AmmoTypeEnum.SRM_IMP, AmmoTypeEnum.SRM_PRIMITIVE, AmmoTypeEnum.SRM_ADVANCED,
-              AmmoTypeEnum.SRM_TORPEDO, AmmoTypeEnum.MML);
+    public static boolean usesClusterSpillover(@Nullable Game game) {
+        return isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_CLUSTER_HEX_SPILLOVER);
+    }
+
+    /**
+     * @param game the current game
+     *
+     * @return {@code true} if attacks that miss completely go on to other units and terrain
+     */
+    public static boolean usesStrayShots(@Nullable Game game) {
+        return isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAY_SHOTS);
+    }
+
+    /**
+     * @param game the current game
+     *
+     * @return the to-hit modifier of shots left over from an attack that hit
+     */
+    public static int clusterSpilloverModifier(Game game) {
+        return game.getOptions().intOption(OptionsConstants.ADVANCED_COMBAT_HOUSE_CLUSTER_SPILLOVER_MODIFIER);
+    }
+
+    /**
+     * @param game the current game
+     *
+     * @return the to-hit modifier of shots from an attack that missed completely
+     */
+    public static int primaryMissModifier(Game game) {
+        return game.getOptions().intOption(OptionsConstants.ADVANCED_COMBAT_HOUSE_PRIMARY_MISS_MODIFIER);
     }
 
     // endregion

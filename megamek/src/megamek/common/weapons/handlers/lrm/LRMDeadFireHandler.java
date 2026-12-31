@@ -63,9 +63,7 @@ public class LRMDeadFireHandler extends LRMHandler {
         // so we figure out how many missile hits get done first, then implement a hack similar to that in ATMHandler
         int hits = super.calcHits(vPhaseReport);
         // change to 5 damage clusters here, after AMS has been done
-        hits = nDamPerHit * hits;
-        nDamPerHit = 1;
-        return hits;
+        return convertToDamagePoints(hits);
     }
 
     @Override

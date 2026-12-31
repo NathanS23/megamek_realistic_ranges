@@ -73,6 +73,12 @@ public class SRMInfernoHandler extends SRMHandler {
         return 0;
     }
 
+    /** Every inferno missile counts against conventional infantry. */
+    @Override
+    protected boolean hitsInfantryInOneLump() {
+        return false;
+    }
+
     @Override
     public boolean handle(GamePhase phase, Vector<Report> vPhaseReport) {
         if (!cares(phase)) {
@@ -156,7 +162,7 @@ public class SRMInfernoHandler extends SRMHandler {
 
         // Do this stuff first, because some weapon's miss report reference the
         // amount of shots fired and stuff.
-        if (!isStrayMissileAttack()) {
+        if (!isStrayAttack()) {
             addHeat();
         }
 
@@ -164,7 +170,7 @@ public class SRMInfernoHandler extends SRMHandler {
         // If this boolean is true, don't report
         // the miss later, as we already reported
         // it in doChecks
-        boolean missReported = !isStrayMissileAttack() && doChecks(vPhaseReport);
+        boolean missReported = !isStrayAttack() && doChecks(vPhaseReport);
         if (missReported) {
             bMissed = true;
         }
@@ -173,7 +179,7 @@ public class SRMInfernoHandler extends SRMHandler {
             reportMiss(vPhaseReport);
             // Works out fire setting, AMS shots, and whether continuation is necessary.
             if (!handleSpecialMiss(entityTarget, bldgDamagedOnMiss, bldg, vPhaseReport)) {
-                resolveStrayMissiles(phase, vPhaseReport, 0);
+                resolveStrayShots(phase, vPhaseReport, true, 0);
                 return false;
             }
         }
@@ -191,7 +197,7 @@ public class SRMInfernoHandler extends SRMHandler {
               target,
               hits,
               weapon.getCalledShot().getCall()));
-        resolveStrayMissiles(phase, vPhaseReport, hits);
+        resolveStrayShots(phase, vPhaseReport, false, hits);
         return false;
     }
 

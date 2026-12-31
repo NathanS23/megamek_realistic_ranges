@@ -361,23 +361,26 @@ public class ComputeToHit {
         Entity spotter = null;
         boolean narcSpotter = false;
         if (isIndirect && !ae.hasAbility(OptionsConstants.GUNNERY_OBLIQUE_ATTACKER)) {
-            if ((target instanceof Entity) &&
+            // Shots that go on to other units were guided to the original target (house rule)
+            Targetable spottedTarget = ae.isResolvingStrayShots() ? ae.getStrayShotsOrigin() : target;
+            Entity spottedEntity = (spottedTarget instanceof Entity entity) ? entity : null;
+            if ((spottedEntity != null) &&
                   !isTargetECMAffected &&
-                  (te != null) &&
                   (ammoType != null) &&
                   usesAmmo &&
                   ((munition.contains(AmmoType.Munitions.M_NARC_CAPABLE)
                         || munition.contains(AmmoType.Munitions.M_ARAD)) &&
-                        (te.isNarcedBy(ae.getOwner().getTeam()) || te.isINarcedBy(ae.getOwner().getTeam())))) {
-                spotter = te;
+                        (spottedEntity.isNarcedBy(ae.getOwner().getTeam())
+                              || spottedEntity.isINarcedBy(ae.getOwner().getTeam())))) {
+                spotter = spottedEntity;
                 narcSpotter = true;
             } else {
-                spotter = Compute.findSpotter(game, ae, target);
+                spotter = Compute.findSpotter(game, ae, spottedTarget);
             }
             if ((spotter == null) &&
                   (ammoType != null) &&
                   bSemiGuided) {
-                spotter = Compute.findFriendlyTagger(ae, target, game);
+                spotter = Compute.findFriendlyTagger(ae, spottedTarget, game);
             }
         }
 

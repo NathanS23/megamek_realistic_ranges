@@ -59,6 +59,7 @@ public enum MegaMekCommandLineFlag {
     EXPORT(Messages.getString("MegaMek.Help.UnitExport")),
     VALIDATE(Messages.getString("MegaMek.Help.UnitValidator")),
     OUL(Messages.getString("MegaMek.Help.OfficialUnitList")),
+    AIR_PROXY(Messages.getString("MegaMek.Help.AirProxy")),
     ASC(Messages.getString("MegaMek.Help.UnitAlphastrikeConversion")),
     EDIT_RAT_GEN(Messages.getString("MegaMek.Help.RatgenEdit")),
     DATA_DIR(Messages.getFormattedString("MegaMek.Help.DataDir", Configuration.dataDir())),

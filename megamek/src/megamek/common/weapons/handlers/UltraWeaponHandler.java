@@ -94,6 +94,23 @@ public class UltraWeaponHandler extends AmmoWeaponHandler {
         reduceShotsLeft(howManyShots);
     }
 
+    @Override
+    protected void setStrayShots(int shots) {
+        super.setStrayShots(shots);
+        howManyShots = shots;
+    }
+
+    /** With the option for two to-hit rolls, each shot is resolved as an attack of its own. */
+    @Override
+    protected int getShotsFired() {
+        return twoRollsUltra ? 1 : howManyShots;
+    }
+
+    @Override
+    protected boolean hitsInfantryInOneLump() {
+        return true;
+    }
+
     protected void attemptToReloadWeapon() {
         // We _may_ be able to reload from another ammo source, but in case
         // a previous attack burned through all the ammo, this attack may be SOL.

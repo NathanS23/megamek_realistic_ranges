@@ -64,6 +64,7 @@ import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.board.Coords;
 import megamek.common.compute.AimedShotLocations;
+import megamek.common.compute.AirProxyRules;
 import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeArc;
@@ -197,6 +198,12 @@ public class WeaponHandler implements AttackHandler, Serializable {
     // attack.
     protected boolean advancedPD = false; // true if advanced StratOps game rule is on
     protected WeaponHandler parentBayHandler = null; // Used for weapons bays when Aero Sanity is on
+    /** The number of shots in this attack if they already missed another unit, otherwise 0 (house rule) */
+    private int strayShots = 0;
+    /** How many of the stray shots hit. They count as used up unless the attack reports something else. */
+    private int strayShotsOnTarget = 0;
+    /** How many shots hit, if the attack goes on to count its hits in points of damage; otherwise -1 */
+    private int shotsBeforeConversion = -1;
     protected int originalAV = 0; // Used to handle AMS damage to standard missile flights fired by capital
     // fighters
 
@@ -206,6 +213,100 @@ public class WeaponHandler implements AttackHandler, Serializable {
     public int getSalvoBonus() {
         return nSalvoBonus;
     }
+
+    // region Stray shots (house rules)
+
+    /** @return True if this attack is made with shots that already missed another unit (house rule) */
+    protected boolean isStrayAttack() {
+        return strayShots > 0;
+    }
+
+    /** Makes this an attack with the given number of shots that already missed another unit. */
+    protected void setStrayShots(int shots) {
+        strayShots = shots;
+        strayShotsOnTarget = shots;
+    }
+
+    protected int getStrayShots() {
+        return strayShots;
+    }
+
+    int getStrayShotsOnTarget() {
+        return strayShotsOnTarget;
+    }
+
+    /** Takes over what a stray attack has to know about the original attack. */
+    protected void continueFrom(WeaponHandler originalAttack) {
+        // Most weapons need nothing
+    }
+
+    /** @return The number of projectiles in one salvo of a cluster weapon, or how many are left in a stray attack */
+    protected int getRackSize() {
+        return isStrayAttack() ? strayShots : weaponType.getRackSize();
+    }
+
+    /** @return The number of battle armor troopers firing, or how many of their shots are left in a stray attack */
+    protected int getFiringTroopers() {
+        return isStrayAttack() ? strayShots : ((BattleArmor) attackingEntity).getShootingStrength();
+    }
+
+    /** @return True if every trooper of a battle armor squad fires this weapon */
+    protected boolean isSquadWeapon() {
+        return (attackingEntity instanceof BattleArmor)
+              && (weapon.getLocation() == BattleArmor.LOC_SQUAD)
+              && !weapon.isSquadSupportWeapon();
+    }
+
+    /** @return The number of shots, missiles or pellets that this attack fired and that can each hit or miss */
+    protected int getShotsFired() {
+        if (isStrayAttack()) {
+            return strayShots;
+        }
+        return isSquadWeapon() ? getFiringTroopers() : 1;
+    }
+
+    /**
+     * Makes each hit one point of damage, for weapons that deal the damage of several shots in one group.
+     *
+     * @param shotsHit how many shots hit
+     *
+     * @return the damage of all these shots
+     */
+    protected int convertToDamagePoints(int shotsHit) {
+        shotsBeforeConversion = shotsHit;
+        int damage = nDamPerHit * shotsHit;
+        nDamPerHit = 1;
+        return damage;
+    }
+
+    /** @return True if conventional infantry takes the damage of all shots at once, without a roll for each */
+    protected boolean hitsInfantryInOneLump() {
+        return false;
+    }
+
+    /** @return True if shots of this attack that miss can go on to other units */
+    protected boolean canGoAstray() {
+        return !weaponAttackAction.isAirToGround(game);
+    }
+
+    /**
+     * To be called once an attack is resolved. Lets the shots that did not hit go on to other units.
+     *
+     * @param isMiss        {@code true} if the attack missed completely
+     * @param hits          the result of {@link #calcHits(Vector)}; not used for a miss
+     */
+    protected void resolveStrayShots(GamePhase phase, Vector<Report> reports, boolean isMiss, int hits) {
+        int shotsOnTarget = (shotsBeforeConversion >= 0) ? shotsBeforeConversion : hits;
+        if (!isStrayAttack()) {
+            StrayShots.resolve(this, phase, reports, isMiss, shotsOnTarget);
+        } else if (isMiss) {
+            strayShotsOnTarget = 0;
+        } else if ((strayShots > 1) && !(target.isConventionalInfantry() && hitsInfantryInOneLump())) {
+            strayShotsOnTarget = Math.clamp(shotsOnTarget, 0, strayShots);
+        }
+    }
+
+    // endregion
 
     /**
      * Returns the heat generated by a large craft's weapons fire declarations during the round Used to determine
@@ -585,10 +686,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
               && !(weapon.isSquadSupportWeapon())
               && !(attackingEntity.getSwarmTargetId() == target.getId())) {
             bSalvo = true;
-            int toReturn = allShotsHit() ? ((BattleArmor) attackingEntity)
-                  .getShootingStrength()
-                  : Compute
-                  .missilesHit(((BattleArmor) attackingEntity).getShootingStrength());
+            int toReturn = allShotsHit() ? getFiringTroopers() : Compute.missilesHit(getFiringTroopers());
             Report r = new Report(3325);
             r.newlines = 0;
             r.subject = subjectId;
@@ -870,6 +968,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_UAC_TWO_ROLLS)
               && ((weaponType.getAmmoType() == AmmoType.AmmoTypeEnum.AC_ULTRA) || (weaponType
               .getAmmoType() == AmmoType.AmmoTypeEnum.AC_ULTRA_THB))
+              && !isStrayAttack()
               && !weapon.curMode().equals("Single")) {
             numAttacks = 2;
         }
@@ -882,7 +981,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
               && !(target instanceof Infantry)
               && attackingEntity.getPosition().distance(target.getPosition()) <= 1;
 
-        if (entityTarget != null) {
+        if ((entityTarget != null) && !isStrayAttack()) {
             attackingEntity.setLastTarget(entityTarget.getId());
             attackingEntity.setLastTargetDisplayName(entityTarget.getDisplayName());
         }
@@ -1060,7 +1159,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
             if (usesStandardScaleBayDamage() && !target.isConventionalInfantry()) {
                 nDamPerHit = BayWeaponHandler.bracketBayDamage(nDamPerHit, getBracketingMultiplier());
             }
-            if (!heatAdded) {
+            if (!heatAdded && !isStrayAttack()) {
                 addHeat();
                 heatAdded = true;
             }
@@ -1113,10 +1212,13 @@ public class WeaponHandler implements AttackHandler, Serializable {
             // If this boolean is true, don't report
             // the miss later, as we already reported
             // it in doChecks
-            boolean missReported = doChecks(vPhaseReport);
+            boolean missReported = !isStrayAttack() && doChecks(vPhaseReport);
             if (missReported) {
                 bMissed = true;
             }
+            // Some handlers change bMissed when they apply their damage
+            final boolean isCompleteMiss = bMissed;
+            boolean shotsAreSpent = missReported;
 
             // Do we need some sort of special resolution (minefields,
             // artillery,
@@ -1137,8 +1239,11 @@ public class WeaponHandler implements AttackHandler, Serializable {
 
                 // Works out fire setting, AMS shots, and whether continuation
                 // is necessary.
-                if (!handleSpecialMiss(entityTarget, bldgDamagedOnMiss, bldg,
-                      vPhaseReport) && (i < 2)) {
+                if (handleSpecialMiss(entityTarget, bldgDamagedOnMiss, bldg, vPhaseReport)) {
+                    // The building took all of the shots
+                    shotsAreSpent = true;
+                } else if (i < 2) {
+                    resolveStrayShots(phase, vPhaseReport, true, 0);
                     returnedReports.addAll(vPhaseReport);
                     return false;
                 }
@@ -1150,6 +1255,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
             int nCluster = calculateNumCluster();
             int id = vPhaseReport.size();
             int hits = calcHits(vPhaseReport);
+            int shotsOnTarget = hits;
             if ((target.isAirborne() && !weaponAttackAction.isGroundToAir(game))
                   || game.isOnSpaceMap(target)
                   || attackingEntity.usesWeaponBays()
@@ -1284,6 +1390,10 @@ public class WeaponHandler implements AttackHandler, Serializable {
                           target.getPosition());
                     bSalvo = savedSalvo;
                 }
+            }
+
+            if (!shotsAreSpent) {
+                resolveStrayShots(phase, vPhaseReport, isCompleteMiss, shotsOnTarget);
             }
 
             if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_UAC_TWO_ROLLS)
@@ -2732,7 +2842,9 @@ public class WeaponHandler implements AttackHandler, Serializable {
 
         if (attackingEntity.getCrew() != null){
             if (attackingEntity.hasAbility(OptionsConstants.GUNNERY_SANDBLASTER, weaponType.getName())) {
-                if (nRange > ranges[RangeType.RANGE_MEDIUM]) {
+                if (AirProxyRules.isAtShortRange(attackingEntity, target)) {
+                    nMissilesModifier += 4;
+                } else if (nRange > ranges[RangeType.RANGE_MEDIUM]) {
                     nMissilesModifier += 2;
                 } else if (nRange > ranges[RangeType.RANGE_SHORT]) {
                     nMissilesModifier += 3;

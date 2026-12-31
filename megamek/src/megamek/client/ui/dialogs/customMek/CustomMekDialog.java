@@ -76,6 +76,7 @@ import megamek.common.TechConstants;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
 import megamek.common.compute.ArtilleryRange;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.enums.Gender;
 import megamek.common.enums.ProstheticEnhancementType;
 import megamek.common.equipment.EquipmentMode;
@@ -453,7 +454,9 @@ public class CustomMekDialog extends AbstractButtonDialog
             optionComp.addValue(Crew.RANGEMASTER_NONE);
             optionComp.addValue(Crew.RANGEMASTER_MEDIUM);
             optionComp.addValue(Crew.RANGEMASTER_LONG);
-            optionComp.addValue(Crew.RANGEMASTER_EXTREME);
+            if (CombinedArmsRules.allowsExtremeRangeMaster(gameOptions())) {
+                optionComp.addValue(Crew.RANGEMASTER_EXTREME);
+            }
             optionComp.setSelected(option.stringValue());
         }
 

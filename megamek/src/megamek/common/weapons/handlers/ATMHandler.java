@@ -89,7 +89,7 @@ public class ATMHandler extends MissileWeaponHandler {
         }
         if (target.isConventionalInfantry()) {
             toReturn = Compute.directBlowInfantryDamage(
-                  weaponType.getRackSize(), getInfantryDamageClassShift(),
+                  getRackSize(), getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, weaponEntity.getId(), calcDmgPerHitReport);
@@ -115,9 +115,7 @@ public class ATMHandler extends MissileWeaponHandler {
             hits = calcStandardAndExtendedAmmoHits(vPhaseReport);
         }
         // change to 5 damage clusters here, after AMS has been done
-        hits = nDamPerHit * hits;
-        nDamPerHit = 1;
-        return hits;
+        return convertToDamagePoints(hits);
     }
 
     @Override
@@ -180,16 +178,16 @@ public class ATMHandler extends MissileWeaponHandler {
                 bSalvo = true;
                 Report r = new Report(3325);
                 r.subject = subjectId;
-                r.add(weaponType.getRackSize()
-                      * ((BattleArmor) attackingEntity).getShootingStrength());
+                r.add(getRackSize()
+                      * getFiringTroopers());
                 r.add(sSalvoType);
                 r.add(toHit.getTableDesc());
                 vPhaseReport.add(r);
-                return ((BattleArmor) attackingEntity).getShootingStrength();
+                return getFiringTroopers();
             }
             Report r = new Report(3325);
             r.subject = subjectId;
-            r.add(weaponType.getRackSize());
+            r.add(getRackSize());
             r.add(sSalvoType);
             r.add(toHit.getTableDesc());
             vPhaseReport.add(r);
@@ -287,17 +285,17 @@ public class ATMHandler extends MissileWeaponHandler {
         if (allShotsHit()) {
             // We want buildings and large craft to be able to affect this number with AMS
             // treat as a Streak launcher (cluster roll 11) to make this happen
-            missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+            missilesHit = Compute.missilesHit(getRackSize(),
                   nMissilesModifier, weapon.isHotLoaded(), true,
                   isAdvancedAMS());
         } else {
             if (attackingEntity instanceof BattleArmor) {
-                missilesHit = Compute.missilesHit(weaponType.getRackSize()
-                            * ((BattleArmor) attackingEntity).getShootingStrength(),
+                missilesHit = Compute.missilesHit(getRackSize()
+                            * getFiringTroopers(),
                       nMissilesModifier, weapon.isHotLoaded(), false,
                       isAdvancedAMS());
             } else {
-                missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+                missilesHit = Compute.missilesHit(getRackSize(),
                       nMissilesModifier, weapon.isHotLoaded(), false,
                       isAdvancedAMS());
             }

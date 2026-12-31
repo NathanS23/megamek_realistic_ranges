@@ -80,7 +80,7 @@ public class HAGWeaponHandler extends AmmoWeaponHandler {
     @Override
     protected int calcDamagePerHit() {
         if (target.isConventionalInfantry()) {
-            double toReturn = weaponType.getRackSize();
+            double toReturn = getRackSize();
             toReturn = Compute.directBlowInfantryDamage(
                   toReturn, getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
@@ -113,9 +113,9 @@ public class HAGWeaponHandler extends AmmoWeaponHandler {
         }
 
         if (allShotsHit()) {
-            nHits = weaponType.getRackSize();
+            nHits = getRackSize();
         } else {
-            nHits = Compute.missilesHit(weaponType.getRackSize(), nHitsModifier);
+            nHits = Compute.missilesHit(getRackSize(), nHitsModifier);
         }
         Report r = new Report(3325);
         r.subject = subjectId;
@@ -139,6 +139,16 @@ public class HAGWeaponHandler extends AmmoWeaponHandler {
         vPhaseReport.addElement(r);
         bSalvo = true;
         return nHits;
+    }
+
+    @Override
+    protected int getShotsFired() {
+        return getRackSize();
+    }
+
+    @Override
+    protected boolean hitsInfantryInOneLump() {
+        return true;
     }
 
     @Override

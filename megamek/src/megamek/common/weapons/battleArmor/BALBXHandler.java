@@ -68,7 +68,7 @@ public class BALBXHandler extends WeaponHandler {
     protected int calcDamagePerHit() {
         if (target.isConventionalInfantry()) {
             double toReturn = Compute.directBlowInfantryDamage(
-                  weaponType.getRackSize() * 2, getInfantryDamageClassShift(),
+                  getRackSize() * 2, getInfantryDamageClassShift(),
                   resolveInfantryDamageClass(weaponType.getInfantryDamageClass()),
                   ((Infantry) target).isMechanized(),
                   toHit.getThruBldg() != null, attackingEntity.getId(), calcDmgPerHitReport);
@@ -76,6 +76,22 @@ public class BALBXHandler extends WeaponHandler {
             return (int) toReturn;
         }
         return 1;
+    }
+
+    /** The pellets of all troopers are counted together in a stray attack. */
+    @Override
+    protected int getFiringTroopers() {
+        return isStrayAttack() ? 1 : super.getFiringTroopers();
+    }
+
+    @Override
+    protected int getShotsFired() {
+        return getRackSize() * getFiringTroopers();
+    }
+
+    @Override
+    protected boolean hitsInfantryInOneLump() {
+        return true;
     }
 
     @Override
@@ -86,20 +102,20 @@ public class BALBXHandler extends WeaponHandler {
             bSalvo = true;
             Report r = new Report(3325);
             r.subject = subjectId;
-            r.add(weaponType.getRackSize() * ((BattleArmor) attackingEntity).getShootingStrength());
+            r.add(getRackSize() * getFiringTroopers());
             r.add(sSalvoType);
             r.add(" ");
             vPhaseReport.add(r);
-            return ((BattleArmor) attackingEntity).getShootingStrength();
+            return getFiringTroopers();
         }
         int missilesHit;
         int nMissilesModifier = getClusterModifiers(true);
 
         if (allShotsHit()) {
-            missilesHit = weaponType.getRackSize() * ((BattleArmor) attackingEntity).getShootingStrength();
+            missilesHit = getRackSize() * getFiringTroopers();
         } else {
-            missilesHit = Compute.missilesHit(weaponType.getRackSize()
-                        * ((BattleArmor) attackingEntity).getShootingStrength(),
+            missilesHit = Compute.missilesHit(getRackSize()
+                        * getFiringTroopers(),
                   nMissilesModifier, weapon.isHotLoaded(), false, false);
         }
 

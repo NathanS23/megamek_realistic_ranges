@@ -67,6 +67,11 @@ public class MekMortarAntiPersonnelHandler extends AmmoWeaponHandler {
         super(t, w, g, m);
     }
 
+    @Override
+    protected int getShotsFired() {
+        return getRackSize();
+    }
+
     /*
      * (non-Javadoc)
      *
@@ -80,9 +85,9 @@ public class MekMortarAntiPersonnelHandler extends AmmoWeaponHandler {
         int nMissilesModifier = getClusterModifiers(true);
 
         if (targetHex) {
-            missilesHit = weaponType.getRackSize();
+            missilesHit = getRackSize();
         } else {
-            missilesHit = Compute.missilesHit(weaponType.getRackSize(),
+            missilesHit = Compute.missilesHit(getRackSize(),
                   nMissilesModifier);
         }
 
