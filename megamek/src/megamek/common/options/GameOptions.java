@@ -138,6 +138,7 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedRules, OptionsConstants.ADVANCED_DOUBLE_BLIND, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_TAC_OPS_SENSORS, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE, false);
+        addOption(advancedRules, OptionsConstants.ADVANCED_HOUSE_HALF_C3_BV, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_HOUSE_VISUAL_SPOTTING, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_SUPPRESS_ALL_DB_MESSAGES, false);
         addOption(advancedRules, OptionsConstants.ADVANCED_SUPPRESS_DB_BV, false);
@@ -217,6 +218,7 @@ public class GameOptions extends BasicGameOptions {
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_CLUSTER_SPILLOVER_MODIFIER, 1);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_PRIMARY_MISS_MODIFIER, 0);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY, false);
+        addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_HOUSE_C3_SPOTTING, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_LOS1, false);
         addOption(advancedCombat, OptionsConstants.ADVANCED_COMBAT_TAC_OPS_ALTERNATIVE_DAMAGE, false);
@@ -282,6 +284,7 @@ public class GameOptions extends BasicGameOptions {
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING,
               false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING, false);
+        addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_PROTOMEK_STACKING, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_SKILLED_EVASION, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_LEAPING, false);
         addOption(advancedGroundMovement, OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_CLIMBING, false);

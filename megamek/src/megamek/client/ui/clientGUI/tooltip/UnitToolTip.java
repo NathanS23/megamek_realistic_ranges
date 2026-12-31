@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import jakarta.annotation.Nullable;
 import megamek.client.Client;
@@ -69,6 +70,7 @@ import megamek.common.Team;
 import megamek.common.alphaStrike.AlphaStrikeElement;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Board;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.enums.VariableRangeTargetingMode;
 import megamek.common.equipment.*;
@@ -1154,9 +1156,21 @@ public final class UnitToolTip {
                     }
                 }
 
+                // Under the altitude range house rule, strikes from the ground map use other ranges
+                if (entity.isAirborne() && CombinedArmsRules.usesAltitudeRange(entity.getGame(), curWp)
+                      && entity.getGame().isOnGroundMap(entity)
+                      && CombinedArmsRules.hasStrikeRanges(entity, curWp)) {
+                    int[] strikeRanges = CombinedArmsRules.strikeRanges(curWp, curWp.getLinked());
+                    rangeString.append(" ").append(Messages.getString("BoardView1.Tooltip.StrikeRanges",
+                          IntStream.rangeClosed(RangeType.RANGE_SHORT, maxRange)
+                                .mapToObj(bracket -> Integer.toString(strikeRanges[bracket]))
+                                .collect(Collectors.joining("\u2B1D"))));
+                }
+
                 WeaponType wpT = curWp.getType();
 
-                if (!wpT.hasFlag(WeaponType.F_AMS) ||
+                if (!wpT.hasFlag(WeaponType.F_AMS)
+ ||
                       entity.getGame()
                             .getOptions()
                             .booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_MANUAL_AMS)) {

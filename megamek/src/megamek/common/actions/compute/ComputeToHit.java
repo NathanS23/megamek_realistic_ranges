@@ -42,6 +42,7 @@ import megamek.common.actions.WeaponAttackAction;
 import megamek.common.battleArmor.BattleArmor;
 import megamek.common.board.Coords;
 import megamek.common.compute.AirProxyRules;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.ComputeECM;
 import megamek.common.compute.ComputeSideTable;
@@ -1706,7 +1707,8 @@ public class ComputeToHit {
                       !spotter.getCrew().hasActiveCommandConsole() &&
                       !ReconCameraRules.isCameraSpotting(spotter, target) &&
                       // spotting by TAG lets "both spotter and attacker" ignore it (Core p.70, errata v0.2)
-                      !Compute.hasTagged(spotter, target, game)) {
+                      !Compute.hasTagged(spotter, target, game) &&
+                      !CombinedArmsRules.isC3Spotting(game, ae, spotter)) {
                     toHit.addModifier(1, Messages.getString("WeaponAttackAction.SpotterAttacking"));
                 }
                 // Comm implant provides -1 bonus when spotting for indirect LRM

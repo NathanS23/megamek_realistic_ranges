@@ -1222,7 +1222,7 @@ public class Compute {
                 // a spotter suffers a penalty if it's also making an attack this round
                 // unless it has a command console, has TAG-ged the target or spotted it with a Recon Camera
                 if (other.isAttackingThisTurn() && !other.getCrew().hasActiveCommandConsole() && !isCameraSpotter &&
-                      !hasTagged(other, target, game)) {
+                      !hasTagged(other, target, game) && !CombinedArmsRules.isC3Spotting(game, attacker, other)) {
                     mods.addModifier(1, "spotter is making an attack this turn");
                 }
 
@@ -1606,9 +1606,15 @@ public class Compute {
         }
 
         // if Aero then adjust to standard ranges
+        boolean isStrikeWithGroundRanges = CombinedArmsRules.usesStrikeRanges(game, attackingEntity, weapon, target);
         if (attackingEntity.isAero() && (attackingEntity.isAirborne()
               || (attackingEntity.usesWeaponBays() && game.isOnGroundMap(attackingEntity)))) {
-            weaponRanges = weaponType.getATRanges(weapon);
+            // A strike is measured in ground hexes, so it uses the ground ranges. The Centurion ranges set above stay.
+            if (!isStrikeWithGroundRanges) {
+                weaponRanges = weaponType.getATRanges(weapon);
+            } else if (!weaponType.hasFlag(WeaponType.F_CWS)) {
+                weaponRanges = CombinedArmsRules.strikeRanges(weapon, ammo);
+            }
         }
         // And if you're using bearings-only capital missiles, update the extreme range
         if (weapon.isInBearingsOnlyMode()) {
@@ -1663,7 +1669,7 @@ public class Compute {
         int maxRange = weaponType.getMaxRange(weapon, ammo);
 
         // if aero and greater than max range then switch to range_out
-        if ((attackingEntity.isAirborne() || (attackingEntity.usesWeaponBays() && game.isOnGroundMap(attackingEntity)))
+        if (!isStrikeWithGroundRanges && (attackingEntity.isAirborne() || (attackingEntity.usesWeaponBays() && game.isOnGroundMap(attackingEntity)))
               && (range > maxRange)) {
             range = RangeType.RANGE_OUT;
         }

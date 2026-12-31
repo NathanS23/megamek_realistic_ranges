@@ -378,6 +378,8 @@ public class OptionsConstants {
     public static final String ADVANCED_TAC_OPS_SENSORS = "tacops_sensors";
     /** House rule: doubles sensor, visual, ECM/ECCM and active probe ranges. */
     public static final String ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE = "house_double_sensor_range";
+    /** House rule: each unit in a C3 or C3i network adds 2.5 percent to the BV instead of 5. */
+    public static final String ADVANCED_HOUSE_HALF_C3_BV = "house_half_c3_bv";
     /** House rule: how far a unit is seen in double-blind depends on its size, movement, heat and weapons fire. */
     public static final String ADVANCED_HOUSE_VISUAL_SPOTTING = "house_visual_spotting";
     public static final String ADVANCED_SUPPRESS_ALL_DB_MESSAGES = "suppress_all_double_blind_messages";
@@ -475,6 +477,8 @@ public class OptionsConstants {
     public static final String ADVANCED_COMBAT_HOUSE_PRIMARY_MISS_MODIFIER = "house_primary_miss_modifier";
     /** House rule: only lasers, machine guns, flamers and light or rapid-fire autocannons may strafe. */
     public static final String ADVANCED_COMBAT_HOUSE_STRAFE_BURST_WEAPONS_ONLY = "house_strafe_burst_weapons_only";
+    /** House rule: C3 and C3i networks spot for indirect fire without the penalties for a spotter that attacks. */
+    public static final String ADVANCED_COMBAT_HOUSE_C3_SPOTTING = "house_c3_spotting";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS_RANGE = "tacops_los_range";
     public static final String ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES = "tacops_dead_zones";
     public static final String ADVANCED_COMBAT_TAC_OPS_LOS1 = "tacops_LOS1";
@@ -540,6 +544,8 @@ public class OptionsConstants {
     public static final String ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING = "house_light_vehicle_stacking";
     /** House rule: infantry counts as a quarter of a unit for stacking. */
     public static final String ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING = "house_infantry_stacking";
+    /** House rule: ProtoMeks count as a quarter of a unit for stacking, ultraheavy ones as half. */
+    public static final String ADVANCED_GROUND_MOVEMENT_HOUSE_PROTOMEK_STACKING = "house_protomek_stacking";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_EVADE = "tacops_evade";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_SKILLED_EVASION = "tacops_skilled_evasion";
     public static final String ADVANCED_GROUND_MOVEMENT_TAC_OPS_LEAPING = "tacops_leaping";

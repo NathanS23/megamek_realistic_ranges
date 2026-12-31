@@ -1451,8 +1451,12 @@ public class FireControl {
         if (CombinedArmsRules.usesAltitudeRange(game, weapon) && game.getBoard(target).isGround()) {
             int altitude = (flightPath == null) ? shooterState.getAltitude() : flightPath.getFinalAltitude();
             int distance = CombinedArmsRules.hexesPerAltitude(true, false) * altitude;
-            int range = RangeType.rangeBracket(distance, weapon.getType().getATRanges(weapon), true, false);
-            if ((range == RangeType.RANGE_OUT) || (range > weapon.getType().getMaxRange(weapon, firingAmmo))) {
+            boolean hasStrikeRanges = CombinedArmsRules.hasStrikeRanges(shooter, weapon);
+            int[] ranges = hasStrikeRanges ? CombinedArmsRules.strikeRanges(weapon, firingAmmo)
+                  : weapon.getType().getATRanges(weapon);
+            int range = RangeType.rangeBracket(distance, ranges, true, false);
+            if ((range == RangeType.RANGE_OUT)
+                  || (!hasStrikeRanges && (range > weapon.getType().getMaxRange(weapon, firingAmmo)))) {
                 return new ToHitData(TH_OUT_OF_RANGE);
             } else if (range == RangeType.RANGE_MEDIUM) {
                 toHit.addModifier(TH_MEDIUM_RANGE);

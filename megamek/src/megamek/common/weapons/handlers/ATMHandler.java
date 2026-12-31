@@ -39,7 +39,6 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.Vector;
 
-import megamek.common.RangeType;
 import megamek.common.Report;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
@@ -132,7 +131,7 @@ public class ATMHandler extends MissileWeaponHandler {
     protected int calcAttackValue() {
         int av = 0;
         int counterAV;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
+        int range = getAttackValueBracket();
         AmmoType ammoType = ammo.getType();
         if (ammoType.getMunitionType().contains(AmmoType.Munitions.M_HIGH_EXPLOSIVE)) {
             if (range == WeaponType.RANGE_SHORT) {

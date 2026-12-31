@@ -41,7 +41,6 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Vector;
 
-import megamek.common.RangeType;
 import megamek.common.Report;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
@@ -366,7 +365,7 @@ public class MissileWeaponHandler extends AmmoWeaponHandler {
     @Override
     protected int calcAttackValue() {
         int av = 0;
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
+        int range = getAttackValueBracket();
         if (range == WeaponType.RANGE_SHORT) {
             av = weaponType.getRoundShortAV();
         } else if (range == WeaponType.RANGE_MED) {

@@ -48,10 +48,13 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.Vector;
 
+import megamek.client.ui.Messages;
+import megamek.common.ECMInfo;
 import megamek.common.GameBoardTestCase;
 import megamek.common.Hex;
 import megamek.common.HitData;
 import megamek.common.Player;
+import megamek.common.RangeType;
 import megamek.common.Report;
 import megamek.common.ToHitData;
 import megamek.common.actions.WeaponAttackAction;
@@ -68,6 +71,7 @@ import megamek.common.game.Game;
 import megamek.common.moves.MovePath;
 import megamek.common.net.packets.Packet;
 import megamek.common.options.OptionsConstants;
+import megamek.common.rolls.TargetRoll;
 import megamek.common.units.AeroSpaceFighter;
 import megamek.common.units.BipedMek;
 import megamek.common.units.ConvInfantry;
@@ -81,6 +85,7 @@ import megamek.common.units.IBomber;
 import megamek.common.units.Infantry;
 import megamek.common.units.InfantryMount;
 import megamek.common.units.Mek;
+import megamek.common.units.ProtoMek;
 import megamek.common.units.Tank;
 import megamek.common.units.VTOL;
 import megamek.common.weapons.Weapon;
@@ -90,6 +95,7 @@ import megamek.common.weapons.handlers.AttackHandler;
 import megamek.common.weapons.handlers.FlamerHandler;
 import megamek.common.weapons.handlers.MGHandler;
 import megamek.common.weapons.handlers.WeaponHandler;
+import megamek.common.weapons.handlers.srm.SRMHandler;
 import megamek.common.weapons.infantry.InfantryWeapon;
 import megamek.common.weapons.mgs.MGWeapon;
 import megamek.common.weapons.mortars.MekMortarWeapon;
@@ -414,7 +420,7 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
     @Test
     void tagRangeIsDoubledOnAircraftLikeMissiles() throws Exception {
         BipedMek target = mek(1, ATTACKER_HEX);
-        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 2);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 5);
         fighter.getPassedThrough().add(ATTACKER_HEX.translated(3));
         fighter.getPassedThrough().add(ATTACKER_HEX);
         WeaponMounted tag = addWeapon(fighter, "ISTAG", null, AeroSpaceFighter.LOC_NOSE);
@@ -422,7 +428,7 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
               fighter.getEquipmentNum(tag));
         game.setPhase(GamePhase.OFFBOARD);
         enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
-        assertTrue(attack.toHit(game).getValue() >= ToHitData.AUTOMATIC_FAIL, "8 hexes, TAG reaches 6 in flight");
+        assertTrue(attack.toHit(game).getValue() >= ToHitData.AUTOMATIC_FAIL, "20 hexes, TAG reaches 18 in a strike");
 
         // Either option doubles it, and they do not stack
         for (String option : List.of(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE,
@@ -431,11 +437,7 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
             assertArrayEquals(new int[] { 10, 18, 30, 36 },
                   Arrays.copyOfRange(tag.getType().getRanges(tag), 1, 5));
             assertEquals(1, CombinedArmsRules.weaponBattleValueMultiplier(fighter, tag.getType()), 1e-9);
-            fighter.setAltitude(3);
             assertTrue(attack.toHit(game).getValue() < ToHitData.AUTOMATIC_FAIL, attack.toHit(game).getDesc());
-            fighter.setAltitude(4);
-            assertTrue(attack.toHit(game).getValue() >= ToHitData.AUTOMATIC_FAIL,
-                  "16 hexes, TAG reaches 12 in flight");
         }
     }
 
@@ -621,7 +623,53 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
         assertTrue(standardToHit < ToHitData.AUTOMATIC_FAIL, attack.toHit(game).getDesc());
 
         enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE);
-        assertEquals(standardToHit + 2, attack.toHit(game).getValue(), "12 hexes is medium range");
+        assertEquals(standardToHit + 4, attack.toHit(game).getValue(), "12 hexes is long range (5/10/15)");
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        assertEquals(standardToHit + 2, attack.toHit(game).getValue(), "12 hexes is medium range (10/20/30)");
+    }
+
+    private int strikeModifier(AeroSpaceFighter fighter, WeaponMounted weapon, Entity target) {
+        return Compute.getRangeMods(game, fighter, weapon, weapon.getLinkedAmmo(), target).getValue();
+    }
+
+    @Test
+    void strikesUseTheGroundRangesOfTheWeapon() throws Exception {
+        BipedMek mek = mek(1, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 3);
+        WeaponMounted laser = addWeapon(fighter, "ISMediumLaser", null, AeroSpaceFighter.LOC_NOSE);
+        WeaponMounted srm = addWeapon(fighter, "ISSRM6", "IS Ammo SRM-6", AeroSpaceFighter.LOC_NOSE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+
+        assertEquals(2, strikeModifier(fighter, laser, mek), "12 hexes of 6/12/18");
+        assertEquals(2, strikeModifier(fighter, srm, mek), "12 hexes of 6/12/18");
+        fighter.setAltitude(4);
+        assertEquals(4, strikeModifier(fighter, laser, mek), "16 hexes of 6/12/18");
+        fighter.setAltitude(7);
+        assertEquals(TargetRoll.AUTOMATIC_FAIL, strikeModifier(fighter, laser, mek), "28 hexes");
+
+        fighter.setAltitude(4);
+        AeroSpaceFighter enemy = fighter(1, ATTACKER_HEX.translated(3, 8), 4);
+        assertFalse(CombinedArmsRules.usesStrikeRanges(game, fighter, laser, enemy), "air-to-air keeps its brackets");
+        assertEquals(9, laser.getType().getATRanges(laser)[RangeType.RANGE_SHORT]);
+    }
+
+    @Test
+    void strikeDamageDoesNotDependOnAltitude() throws Exception {
+        BipedMek mek = mek(1, ATTACKER_HEX);
+        AeroSpaceFighter fighter = fighter(0, ATTACKER_HEX, 4);
+        fighter.getPassedThrough().add(ATTACKER_HEX);
+        WeaponMounted srm = addWeapon(fighter, "ISSRM6", "IS Ammo SRM-6", AeroSpaceFighter.LOC_NOSE);
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_WEAPON_RANGE);
+        int armor = mek.getTotalArmor();
+
+        // SRMs have no Attack Value beyond Short range, and 16 hexes would be Medium in aerospace combat
+        WeaponAttackAction attack = new WeaponAttackAction(fighter.getId(), mek.getId(),
+              fighter.getEquipmentNum(srm));
+        new SRMHandler(new ToHitData(2, "test"), attack, game, gameManager).handle(GamePhase.FIRING, new Vector<>());
+
+        assertTrue(mek.getTotalArmor() < armor);
     }
 
     @Test
@@ -723,8 +771,32 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
         assertFalse(canEnter(entering), "a ninth infantry unit does not fit");
     }
 
+    private ProtoMek protoMek(double weight, Coords position) {
+        ProtoMek protoMek = new ProtoMek();
+        protoMek.setWeight(weight);
+        return deploy(protoMek, 0, position);
+    }
+
+    @Test
+    void protoMeksCountLessForStacking() {
+        ProtoMek entering = protoMek(9, ATTACKER_HEX);
+        for (int i = 0; i < 4; i++) {
+            protoMek(5, TARGET_HEX);
+        }
+        assertFalse(canEnter(entering), "option is off");
+
+        enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_PROTOMEK_STACKING);
+
+        assertTrue(canEnter(entering), "a Point of five fits");
+        protoMek(12, TARGET_HEX);
+        assertTrue(canEnter(protoMek(10, ATTACKER_HEX)), "4 x 0.25 + 2 x 0.5");
+        protoMek(12, TARGET_HEX);
+        assertFalse(canEnter(entering), "4 x 0.25 + 2 x 0.5 leave no room");
+    }
+
     @Test
     void infantryAndLightVehiclesShareTheRoom() {
+
         enable(OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING,
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING);
         for (int i = 0; i < 4; i++) {
@@ -742,14 +814,113 @@ class CombinedArmsRulesTest extends GameBoardTestCase {
     // region Sensors
 
     @Test
-    void ecmRangeIsDoubled() throws Exception {
+    void ecmRangeGrowsByHalf() throws Exception {
         BipedMek mek = mek(0, ATTACKER_HEX);
         mek.addEquipment(EquipmentType.get("ISGuardianECMSuite"), Mek.LOC_CENTER_TORSO);
         assertEquals(6, mek.getECMRange());
 
         enable(OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE);
 
-        assertEquals(12, mek.getECMRange());
+        assertEquals(9, mek.getECMRange());
+        ECMInfo ecmInfo = ComputeECM.computeAllEntitiesECMInfo(List.of(mek)).getFirst();
+        assertEquals(9, ecmInfo.getRange(), "the radius shown on the board");
+        assertEquals(3, CombinedArmsRules.ecmRange(mek, 2), "battle armor Angel ECM");
+        assertEquals(0, CombinedArmsRules.ecmRange(mek, 0), "a single hex");
+        assertEquals(8, CombinedArmsRules.sensorRange(mek, 4), "active probes stay doubled");
+    }
+
+    // endregion
+
+    // region C3
+
+    /** Creates a C3i network of the given units. */
+    private static void linkByC3i(Entity... units) throws Exception {
+        for (Entity unit : units) {
+            unit.addEquipment(EquipmentType.get("ISC3iUnit"), Mek.LOC_LEFT_TORSO);
+        }
+        units[0].setC3NetIdSelf();
+        for (int i = 1; i < units.length; i++) {
+            units[i].setC3NetId(units[0]);
+        }
+    }
+
+    @Test
+    void c3NetworkAddsHalfTheBattleValue() throws Exception {
+        BipedMek mek = mek(0, ATTACKER_HEX);
+        BipedMek ally = mek(0, ATTACKER_HEX.translated(3));
+        linkByC3i(mek, ally);
+        assertEquals(100, mek.getExtraC3BV(1000));
+
+        enable(OptionsConstants.ADVANCED_HOUSE_HALF_C3_BV);
+
+        assertEquals(50, mek.getExtraC3BV(1000));
+    }
+
+    /** Declares an indirect LRM attack. */
+    private WeaponAttackAction fireIndirectly(Entity attacker, Entity target) throws Exception {
+        enable(OptionsConstants.BASE_INDIRECT_FIRE, OptionsConstants.ADVANCED_COMBAT_INDIRECT_ALWAYS_POSSIBLE);
+        WeaponMounted lrm = addWeapon(attacker, "ISLRM10", "IS Ammo LRM-10", Mek.LOC_RIGHT_TORSO);
+        ((Weapon) lrm.getType()).adaptToGameOptions(game.getOptions());
+        lrm.setMode("Indirect");
+        assertTrue(lrm.curMode().isIndirect());
+        WeaponAttackAction attack = new WeaponAttackAction(attacker.getId(), target.getId(),
+              attacker.getEquipmentNum(lrm));
+        game.addAction(attack);
+        return attack;
+    }
+
+    private static boolean hasModifier(ToHitData toHit, String messageKey) {
+        return toHit.getDesc().contains(Messages.getString(messageKey));
+    }
+
+    @Test
+    void c3NetworkSpotsForIndirectFireWithoutPenalties() throws Exception {
+        String spotterAttacks = "WeaponAttackAction.SpotterAttacking";
+        String attackerSpots = "WeaponAttackAction.AeSpotting";
+        BipedMek target = mek(1, TARGET_HEX);
+        BipedMek attacker = mek(0, ATTACKER_HEX.translated(3, 9));
+        BipedMek spotter = mek(0, ATTACKER_HEX);
+        linkByC3i(attacker, spotter);
+        spotter.setSpotting(true);
+        spotter.setSpotTarget(target.getTargetType(), target.getId());
+        WeaponMounted laser = addWeapon(spotter, "ISMediumLaser", null, Mek.LOC_CENTER_TORSO);
+        WeaponAttackAction spotterAttack = new WeaponAttackAction(spotter.getId(), target.getId(),
+              spotter.getEquipmentNum(laser));
+        game.addAction(spotterAttack);
+        WeaponAttackAction indirectAttack = fireIndirectly(attacker, target);
+        int standardToHit = indirectAttack.toHit(game).getValue();
+        assertTrue(hasModifier(indirectAttack.toHit(game), spotterAttacks), indirectAttack.toHit(game).getDesc());
+        assertTrue(hasModifier(spotterAttack.toHit(game), attackerSpots), spotterAttack.toHit(game).getDesc());
+
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_C3_SPOTTING);
+        assertFalse(hasModifier(indirectAttack.toHit(game), spotterAttacks));
+        assertFalse(hasModifier(spotterAttack.toHit(game), attackerSpots));
+        assertEquals(standardToHit - 1, indirectAttack.toHit(game).getValue(), "the indirect fire modifier stays");
+
+        // a unit outside the network that uses the same spotter
+        BipedMek outsider = mek(0, ATTACKER_HEX.translated(3, 8));
+        WeaponAttackAction outsiderAttack = fireIndirectly(outsider, target);
+        assertTrue(hasModifier(outsiderAttack.toHit(game), spotterAttacks));
+        assertTrue(hasModifier(spotterAttack.toHit(game), attackerSpots));
+        assertFalse(hasModifier(indirectAttack.toHit(game), spotterAttacks), "the network keeps its advantage");
+    }
+
+    @Test
+    void enemyECMBringsTheSpottingPenaltiesBack() throws Exception {
+        BipedMek target = mek(1, TARGET_HEX);
+        BipedMek attacker = mek(0, ATTACKER_HEX.translated(3, 9));
+        BipedMek spotter = mek(0, ATTACKER_HEX);
+        linkByC3i(attacker, spotter);
+        spotter.setSpotting(true);
+        spotter.setSpotTarget(target.getTargetType(), target.getId());
+        enable(OptionsConstants.ADVANCED_COMBAT_HOUSE_C3_SPOTTING);
+        assertTrue(CombinedArmsRules.isC3Spotting(game, attacker, spotter));
+        assertTrue(CombinedArmsRules.spotsForC3NetworkOnly(game, spotter));
+
+        target.addEquipment(EquipmentType.get("ISGuardianECMSuite"), Mek.LOC_CENTER_TORSO);
+
+        assertFalse(CombinedArmsRules.isC3Spotting(game, attacker, spotter));
+        assertFalse(CombinedArmsRules.spotsForC3NetworkOnly(game, spotter));
     }
 
     // endregion

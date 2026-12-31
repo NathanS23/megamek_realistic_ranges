@@ -669,7 +669,7 @@ public class ComputeECM {
         bestInfo = applyRangeBonuses(bestInfo, entity);
         // The Asset ECM Special provides its own six-hex field (Core p.149).
         if ((entity instanceof BattlefieldSupportAsset asset) && asset.hasSpecial(BFSSpecialType.ECM)) {
-            ECMInfo assetInfo = new ECMInfo(CombinedArmsRules.sensorRange(entity, 6), 1, entity);
+            ECMInfo assetInfo = new ECMInfo(CombinedArmsRules.ecmRange(entity, 6), 1, entity);
             if ((bestInfo == null) || (ecmComparator.compare(assetInfo, bestInfo) > 0)) {
                 bestInfo = assetInfo;
             }
@@ -760,10 +760,10 @@ public class ComputeECM {
         return applyRangeBonuses(bestInfo, entity);
     }
 
-    /** Applies the double sensor range house rule and the EMI bonus to the E(C)CM info of a unit that is not in space. */
+    /** Applies the longer ECM range house rule and the EMI bonus to the E(C)CM info of a unit that is not in space. */
     private static @Nullable ECMInfo applyRangeBonuses(@Nullable ECMInfo ecmInfo, Entity entity) {
         if (ecmInfo != null) {
-            ecmInfo.setRange(CombinedArmsRules.sensorRange(entity, ecmInfo.getRange()));
+            ecmInfo.setRange(CombinedArmsRules.ecmRange(entity, ecmInfo.getRange()));
         }
         return applyEmiRangeBonus(ecmInfo, entity.getGame());
     }

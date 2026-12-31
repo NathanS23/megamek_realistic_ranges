@@ -6874,7 +6874,7 @@ public abstract class Entity extends TurnOrdered
                     if (type.hasFlag(MiscType.F_ANGEL_ECM) && (this instanceof BattleArmor)) {
                         toReturn = 2;
                     }
-                    toReturn = CombinedArmsRules.sensorRange(this, toReturn);
+                    toReturn = CombinedArmsRules.ecmRange(this, toReturn);
                     PlanetaryConditions conditions = game.getPlanetaryConditions();
                     if (conditions.getEMI().isEMI()) {
                         return toReturn * 2;
@@ -16482,7 +16482,7 @@ public abstract class Entity extends TurnOrdered
         // This is updated as per Core Rules p.220
         int returnBV = 0;
         if (game != null) {
-            double multiplier = 0.05;
+            double multiplier = (hasC3() || hasC3i()) ? CombinedArmsRules.c3BVMultiplier(game) : 0.05;
             double c3BoostedMultiplier = 0;
 
             // C3 network bonus requires at least 2 members, which the numberOfC3Members checks below enforce.

@@ -1533,11 +1533,11 @@ public class WeaponHandler implements AttackHandler, Serializable {
         toReturn = applyGlancingBlowModifier(toReturn, target.isConventionalInfantry());
 
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_RANGE)
-              && (nRange > weaponType.getRanges(weapon)[RangeType.RANGE_LONG])) {
+              && (nRange > getGroundRanges()[RangeType.RANGE_LONG])) {
             toReturn = (int) Math.floor(toReturn * .75);
         }
         if (game.getOptions().booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_LOS_RANGE)
-              && (nRange > weaponType.getRanges(weapon)[RangeType.RANGE_EXTREME])) {
+              && (nRange > getGroundRanges()[RangeType.RANGE_EXTREME])) {
             toReturn = (int) Math.floor(toReturn * .5);
         }
         return (int) toReturn;
@@ -1610,8 +1610,7 @@ public class WeaponHandler implements AttackHandler, Serializable {
         } else {
             // we have an airborne attacker, so we need to use aero range
             // brackets
-            int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon),
-                  true, false);
+            int range = getAttackValueBracket();
             if (range == WeaponType.RANGE_SHORT) {
                 av = weaponType.getRoundShortAV();
             } else if (range == WeaponType.RANGE_MED) {
@@ -2798,13 +2797,35 @@ public class WeaponHandler implements AttackHandler, Serializable {
      * @return the distance to the target, converted to the weapon's normal ranges
      */
     protected int getBaseRangeToTarget() {
-        return CombinedArmsRules.toBaseRange(weapon, nRange);
+        return usesStrikeRanges() ? CombinedArmsRules.strikeToBaseRange(weapon, nRange)
+              : CombinedArmsRules.toBaseRange(weapon, nRange);
+    }
+
+    private boolean usesStrikeRanges() {
+        return CombinedArmsRules.usesStrikeRanges(game, attackingEntity, weapon, target);
+    }
+
+    /** Returns the range brackets that {@link #nRange} is measured against on a ground map. */
+    protected int[] getGroundRanges() {
+        return usesStrikeRanges() ? CombinedArmsRules.strikeRanges(weapon, weapon.getLinked())
+              : weaponType.getRanges(weapon);
+    }
+
+    /**
+     * Returns the range bracket for the Attack Value of an airborne attacker. Strikes on ground targets always use the
+     * Short range value. Their to-hit number accounts for the distance.
+     *
+     * @return the bracket, as defined in {@link RangeType}
+     */
+    protected int getAttackValueBracket() {
+        return usesStrikeRanges() ? RangeType.RANGE_SHORT
+              : RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
     }
 
     protected int getClusterModifiers(boolean clusterRangePenalty) {
         int nMissilesModifier = getSalvoBonus();
 
-        int[] ranges = weaponType.getRanges(weapon);
+        int[] ranges = getGroundRanges();
         if (clusterRangePenalty && game.getOptions()
               .booleanOption(OptionsConstants.ADVANCED_COMBAT_TAC_OPS_CLUSTER_HIT_PEN)) {
             if (nRange <= 1) {

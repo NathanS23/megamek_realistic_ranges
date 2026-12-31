@@ -319,6 +319,34 @@ public class ComputeC3Spotter {
         return false;
     }
 
+    /**
+     * Whether two units share a C3 or C3i network and no enemy ECM breaks the link between them.
+     *
+     * @param game       The game
+     * @param attacker   The attacking unit
+     * @param other      The other unit
+     * @param allECMInfo Precomputed ECM information for all game entities, or {@code null} to compute it
+     *
+     * @return {@code true} if the units are linked, directly or through other units of the network
+     */
+    static boolean isLinked(Game game, Entity attacker, Entity other, @Nullable List<ECMInfo> allECMInfo) {
+        if (!(attacker.hasC3() || attacker.hasC3i()) || !attackerCanUseC3(attacker, game)
+              || !isValidC3Spotter(other, attacker, game)) {
+            return false;
+        }
+        // The path search only looks at later entries, so the unit in question comes first. It ignores the ranges.
+        List<SpotterInfo> network = new ArrayList<>();
+        network.add(new SpotterInfo(other, 0));
+        for (Entity member : game.getEntitiesVector()) {
+            if (!member.equals(other) && isValidC3Spotter(member, attacker, game)) {
+                network.add(new SpotterInfo(member, 0));
+            }
+        }
+        List<ECMInfo> ecmInfo = (allECMInfo != null) ? allECMInfo
+              : ComputeECM.computeAllEntitiesECMInfo(game.getEntitiesVector());
+        return canCompleteNodePath(other, attacker, network, 0, ecmInfo, new HashMap<>());
+    }
+
     private record SpotterInfo(Entity spotter, int rangeToTarget) {}
 
     private ComputeC3Spotter() {}

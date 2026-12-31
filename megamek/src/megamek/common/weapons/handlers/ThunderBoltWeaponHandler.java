@@ -110,7 +110,7 @@ public class ThunderBoltWeaponHandler extends MissileWeaponHandler {
         int av = 0;
         double counterAV = calcCounterAV();
         int armor = weaponType.getMissileArmor();
-        int range = RangeType.rangeBracket(nRange, weaponType.getATRanges(weapon), true, false);
+        int range = getAttackValueBracket();
         if (range == WeaponType.RANGE_SHORT) {
             av = weaponType.getRoundShortAV();
         } else if (range == WeaponType.RANGE_MED) {

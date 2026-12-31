@@ -44,6 +44,7 @@ import megamek.client.ui.Messages;
 import megamek.common.CalledShot;
 import megamek.common.LosEffects;
 import megamek.common.ToHitData;
+import megamek.common.compute.CombinedArmsRules;
 import megamek.common.compute.Compute;
 import megamek.common.compute.VirtualRealityPilotingPod;
 import megamek.common.enums.AimingMode;
@@ -213,7 +214,8 @@ public class ComputeAttackerToHitMods {
         // if we're spotting for indirect fire, add +1
         if (attacker.isSpotting() &&
               !attacker.getCrew().hasActiveCommandConsole() &&
-              !Compute.hasTagged(attacker, attacker.getSpotTarget(game), game)) {
+              !Compute.hasTagged(attacker, attacker.getSpotTarget(game), game) &&
+              !CombinedArmsRules.spotsForC3NetworkOnly(game, attacker)) {
             toHit.addModifier(+1, Messages.getString("WeaponAttackAction.AeSpotting"));
         }
 

@@ -36,7 +36,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
+import megamek.common.ECMInfo;
 import megamek.common.RangeType;
+import megamek.common.actions.WeaponAttackAction;
 import megamek.common.board.Coords;
 import megamek.common.equipment.Mounted;
 import megamek.common.equipment.WeaponMounted;
@@ -49,6 +51,7 @@ import megamek.common.units.Entity;
 import megamek.common.units.EntityMovementMode;
 import megamek.common.units.Infantry;
 import megamek.common.units.Jumpship;
+import megamek.common.units.ProtoMek;
 import megamek.common.units.Tank;
 import megamek.common.units.Targetable;
 import megamek.common.units.VTOL;
@@ -70,6 +73,10 @@ public final class CombinedArmsRules {
 
     private static final int LIGHT_VEHICLE_STACKING_WEIGHT = 2;
     private static final int INFANTRY_STACKING_WEIGHT = 1;
+    private static final int PROTOMEK_STACKING_WEIGHT = 1;
+    private static final int ULTRAHEAVY_PROTOMEK_STACKING_WEIGHT = 2;
+    /** Heavier ProtoMeks are ultraheavy. */
+    private static final int PROTOMEK_MAX_NORMAL_WEIGHT = 9;
 
     /** The most elevation levels a VTOL may climb or descend in a turn in which it sprints. */
     public static final int VTOL_SPRINT_MAX_ELEVATION_CHANGE = 1;
@@ -270,6 +277,73 @@ public final class CombinedArmsRules {
     // region Altitude
 
     /**
+     * Whether an attack is an air-to-ground strike that is measured with the ground map ranges of the weapon instead of
+     * the range brackets of aerospace combat. The altitude range rule gives these attacks a distance in ground hexes.
+     * Weapon bays and capital weapons have no ground ranges and keep their aerospace brackets.
+     *
+     * @param game     the game
+     * @param attacker the attacker
+     * @param weapon   the weapon being fired
+     * @param target   the target
+     *
+     * @return {@code true} if the attack uses {@link #strikeRanges(WeaponMounted, Mounted)}
+     */
+    public static boolean usesStrikeRanges(@Nullable Game game, @Nullable Entity attacker,
+          @Nullable WeaponMounted weapon, @Nullable Targetable target) {
+        return usesAltitudeRange(game, weapon)
+              && Compute.isAirToGround(attacker, target)
+              && hasStrikeRanges(attacker, weapon)
+              && game.isOnGroundMap(attacker)
+              && game.onTheSameBoard(attacker, target);
+    }
+
+    /**
+     * @param attacker the attacker
+     * @param weapon   the weapon
+     *
+     * @return {@code true} if the weapon has ground map ranges that an aircraft can use for a strike
+     */
+    public static boolean hasStrikeRanges(Entity attacker, WeaponMounted weapon) {
+        return !attacker.usesWeaponBays()
+              && !weapon.getType().usesCapitalRangeBrackets()
+              && (weapon.getType().getLongRange() > 0);
+    }
+
+    /**
+     * Returns the ranges of an aircraft's weapon in a strike: those of the same weapon on a ground unit. They are
+     * doubled if a double range rule covers the weapon.
+     *
+     * @param weapon the weapon
+     * @param ammo   the ammo to use, or {@code null}
+     *
+     * @return the ranges, indexed by {@link RangeType} from minimum to extreme
+     */
+    public static int[] strikeRanges(WeaponMounted weapon, @Nullable Mounted<?> ammo) {
+        int[] ranges = weapon.getType().getBaseRanges(weapon, ammo).clone();
+        for (int bracket = RangeType.RANGE_SHORT; bracket <= RangeType.RANGE_EXTREME; bracket++) {
+            ranges[bracket] *= strikeRangeMultiplier(weapon);
+        }
+        return ranges;
+    }
+
+    /**
+     * Converts the distance of a strike to the one that lies in the same bracket of the weapon's normal ranges.
+     *
+     * @param weapon   the weapon
+     * @param distance the actual distance to the target
+     *
+     * @return the equivalent distance at normal range
+     */
+    public static int strikeToBaseRange(WeaponMounted weapon, int distance) {
+        return (int) Math.ceil(distance / (double) strikeRangeMultiplier(weapon));
+    }
+
+    /** The scale of 1.5 is for the maps of aerospace combat only; on the ground map every covered weapon is doubled. */
+    private static int strikeRangeMultiplier(WeaponMounted weapon) {
+        return (weaponRangeMultiplier(weapon) > 1) ? 2 : 1;
+    }
+
+    /**
      * @param game   the game
      * @param weapon the weapon being fired
      *
@@ -427,8 +501,8 @@ public final class CombinedArmsRules {
     // region Sensors and electronic warfare
 
     /**
-     * Applies the double sensor range rule to a sensor, visual, ECM, ECCM or active probe range. Zero and negative
-     * values, which stand for a unit's own hex and for no system at all, do not change.
+     * Applies the double sensor range rule to a sensor, visual or active probe range. Zero and negative values, which
+     * stand for a unit's own hex and for no system at all, do not change.
      *
      * @param entity the unit using the system
      * @param range  the normal range
@@ -436,10 +510,88 @@ public final class CombinedArmsRules {
      * @return the range to use
      */
     public static int sensorRange(@Nullable Entity entity, int range) {
-        boolean isDoubled = (range > 0)
+        return hasLongerSensorRange(entity, range) ? range * 2 : range;
+    }
+
+    /**
+     * Applies the double sensor range rule to the radius of an ECM or ECCM field, which only grows to 1.5 times its
+     * size, rounded to the nearest hex: 9 hexes for a standard suite. Zero and negative values do not change.
+     *
+     * @param entity the unit using the system
+     * @param range  the normal radius
+     *
+     * @return the radius to use
+     */
+    public static int ecmRange(@Nullable Entity entity, int range) {
+        return hasLongerSensorRange(entity, range) ? (int) Math.round(range * 1.5) : range;
+    }
+
+    private static boolean hasLongerSensorRange(@Nullable Entity entity, int range) {
+        return (range > 0)
               && isActive(entity, OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE)
               && !entity.isSpaceborne();
-        return isDoubled ? range * 2 : range;
+    }
+
+    /**
+     * @param game the game
+     *
+     * @return the share of a unit's BV that each unit in its C3 or C3i network adds: 5 percent, or half of that under
+     *       the house rule
+     */
+    public static double c3BVMultiplier(@Nullable Game game) {
+        return isActive(game, OptionsConstants.ADVANCED_HOUSE_HALF_C3_BV) ? 0.025 : 0.05;
+    }
+
+    /**
+     * Whether an indirect attack is spared the penalty for a spotter that attacks this turn, because both share a C3 or
+     * C3i network that enemy ECM does not break.
+     *
+     * @param game     the game
+     * @param attacker the unit firing indirectly
+     * @param spotter  its spotter
+     *
+     * @return {@code true} if the C3 spotting rule is used and the two units are linked
+     */
+    public static boolean isC3Spotting(Game game, Entity attacker, Entity spotter) {
+        return isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_C3_SPOTTING)
+              && ComputeC3Spotter.isLinked(game, attacker, spotter, null);
+    }
+
+    /**
+     * Whether a spotter is spared the penalty to its own weapon attacks, because it spots for its C3 or C3i network
+     * only. It must be linked to at least one other unit, and no unit outside the network may use it as the spotter for
+     * an indirect attack declared so far.
+     *
+     * @param game    the game
+     * @param spotter the unit that spots and attacks
+     *
+     * @return {@code true} if the C3 spotting rule spares it the penalty
+     */
+    public static boolean spotsForC3NetworkOnly(Game game, Entity spotter) {
+        if (!isActive(game, OptionsConstants.ADVANCED_COMBAT_HOUSE_C3_SPOTTING)
+              || !(spotter.hasC3() || spotter.hasC3i())) {
+            return false;
+        }
+        List<ECMInfo> ecmInfo = ComputeECM.computeAllEntitiesECMInfo(game.getEntitiesVector());
+        boolean isLinked = game.getEntitiesVector().stream()
+              .anyMatch(other -> ComputeC3Spotter.isLinked(game, other, spotter, ecmInfo));
+        return isLinked && game.getActionsVector().stream()
+              .filter(WeaponAttackAction.class::isInstance)
+              .map(WeaponAttackAction.class::cast)
+              .filter(attack -> isIndirectAttackSpottedBy(game, attack, spotter))
+              .allMatch(attack -> ComputeC3Spotter.isLinked(game, attack.getEntity(game), spotter, ecmInfo));
+    }
+
+    private static boolean isIndirectAttackSpottedBy(Game game, WeaponAttackAction attack, Entity spotter) {
+        Entity attacker = attack.getEntity(game);
+        Targetable target = attack.getTarget(game);
+        if ((attacker == null) || (target == null) || attacker.equals(spotter)
+              || !Targetable.isSameTarget(spotter.getSpotTarget(game), target)) {
+            return false;
+        }
+        Mounted<?> weapon = attacker.getEquipment(attack.getWeaponId());
+        return (weapon != null) && weapon.hasModes() && weapon.curMode().isIndirect()
+              && spotter.equals(Compute.findSpotter(game, attacker, target));
     }
 
     // endregion
@@ -506,7 +658,7 @@ public final class CombinedArmsRules {
 
     /**
      * Returns how much a unit counts towards the stacking limit, in quarter units, so that the totals stay exact. Light
-     * vehicles and infantry count less than {@link #FULL_STACKING_WEIGHT} while their stacking rules are on.
+     * vehicles, infantry and ProtoMeks count less than {@link #FULL_STACKING_WEIGHT} while their stacking rules are on.
      *
      * @param entity the unit
      *
@@ -520,6 +672,11 @@ public final class CombinedArmsRules {
         if (isLightVehicle(entity)
               && isActive(entity, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING)) {
             return LIGHT_VEHICLE_STACKING_WEIGHT;
+        }
+        if ((entity instanceof ProtoMek)
+              && isActive(entity, OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_PROTOMEK_STACKING)) {
+            return (entity.getWeight() > PROTOMEK_MAX_NORMAL_WEIGHT) ? ULTRAHEAVY_PROTOMEK_STACKING_WEIGHT
+                  : PROTOMEK_STACKING_WEIGHT;
         }
         return FULL_STACKING_WEIGHT;
     }

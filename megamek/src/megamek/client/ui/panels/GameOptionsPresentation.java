@@ -259,6 +259,7 @@ final class GameOptionsPresentation {
               OptionsConstants.ADVANCED_TAC_OPS_BAP,
               OptionsConstants.ADVANCED_TAC_OPS_SCANNING,
               OptionsConstants.ADVANCED_HOUSE_DOUBLE_SENSOR_RANGE,
+              OptionsConstants.ADVANCED_HOUSE_HALF_C3_BV,
               OptionsConstants.ADVANCED_HOUSE_VISUAL_SPOTTING,
               OptionsConstants.ADVANCED_INCLUSIVE_SENSOR_RANGE,
               OptionsConstants.ADVANCED_SENSORS_DETECT_ALL,
@@ -327,6 +328,7 @@ final class GameOptionsPresentation {
               OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_RANGE_EXCLUDES_INFANTRY,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_DOUBLE_AIRCRAFT_MISSILE_RANGE,
               OptionsConstants.ADVANCED_COMBAT_HOUSE_ALTITUDE_RANGE,
+              OptionsConstants.ADVANCED_COMBAT_HOUSE_C3_SPOTTING,
               OptionsConstants.ADVANCED_COMBAT_TAC_OPS_DEAD_ZONES,
               OptionsConstants.ADVANCED_COMBAT_TAC_OPS_LOS1,
               OptionsConstants.ADVANCED_COMBAT_TAC_OPS_PARTIAL_COVER,
@@ -451,6 +453,7 @@ final class GameOptionsPresentation {
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_VTOL_SPRINT_EVADE,
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_LIGHT_VEHICLE_STACKING,
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_INFANTRY_STACKING,
+              OptionsConstants.ADVANCED_GROUND_MOVEMENT_HOUSE_PROTOMEK_STACKING,
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_TAC_OPS_HULL_DOWN,
               OptionsConstants.ADVANCED_GROUND_MOVEMENT_NO_HOVER_CHARGE);
         register(GROUND_MOVEMENT, MOVEMENT_VEHICLES, "movement.vehicles.formations",
